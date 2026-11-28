@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly run against Lean nightly, to learn about changes to Lean's LSP
+    # extensions before they are released.
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  unit:
+    # Unit tests and the fake LSP server: no Lean needed.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        ruby: ["4.0", head]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - run: bundle exec rake test:unit
+
+  steep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - run: bundle exec steep check
+
+  lean-versions:
+    # Latest stable, the two stables before it, and the latest rc.
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.pick.outputs.versions }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(gh api --paginate repos/leanprover/lean4/releases --jq '.[].tag_name' | grep -E '^v4\.[0-9]+\.[0-9]+(-rc[0-9]+)?$')
+          stable=$(echo "$tags" | grep -v -- '-rc' | sort -V -r | head -3)
+          rc=$(echo "$tags" | grep -- '-rc' | sort -V -r | head -1)
+          versions=$(printf '%s\n%s\n' "$stable" "$rc" | sed '/^$/d' | jq -R . | jq -sc 'unique')
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          echo "$versions"
+
+  integration:
+    needs: lean-versions
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        ruby: ["4.0", head]
+        lean: ${{ fromJSON(needs.lean-versions.outputs.versions) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ matrix.lean }}
+      - name: Install Lean
+        run: |
+          if [ ! -x ~/.elan/bin/elan ]; then
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          fi
+          ~/.elan/bin/elan toolchain install leanprover/lean4:${{ matrix.lean }}
+          ~/.elan/bin/elan default leanprover/lean4:${{ matrix.lean }}
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Install bubblewrap (for lake check)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: lean --version
+      - name: Test
+        env:
+          RBLEAN_TEST_CHECK: ${{ runner.os == 'Linux' && '1' || '0' }}
+        run: bundle exec rake test
+
+  nightly:
+    # Allowed to fail: it only warns about upcoming changes in Lean.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - name: Install Lean nightly
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4-nightly:latest
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: lean --version
+      - run: bundle exec rake test:integration
