@@ -61,8 +61,8 @@ class LakeIntegrationTest < Minitest::Test
     skip "lake check needs Linux" unless RUBY_PLATFORM.include?("linux")
     skip "lake check needs bwrap" unless system("command -v bwrap > /dev/null 2>&1")
 
-    _, status = Open3.capture2e(RealLean.toolchain.lake, "check", "--help")
-    unless status.success?
+    help, = Open3.capture2e(RealLean.toolchain.lake, "check", "--help")
+    if help.include?("unknown command")
       err = assert_raises(RbLean::CheckerUnavailable) { RbLean.check(project: self.class.project) }
       assert_match(/no `check` command/, err.message)
       return
