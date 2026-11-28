@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module RLean
+module RbLean
   module Internal
     # Matches responses to requests and routes notifications. One reader
     # thread receives everything; each request waits on its own queue.
@@ -91,7 +91,7 @@ module RLean
           dispatch(message)
         end
       rescue StandardError => e
-        @logger&.error("rlean: reader stopped: #{e.class}: #{e.message}")
+        @logger&.error("rblean: reader stopped: #{e.class}: #{e.message}")
       ensure
         fail_all
       end
@@ -107,7 +107,7 @@ module RLean
           @on_notification.call(message["method"], message["params"])
         end
       rescue StandardError => e
-        @logger&.error("rlean: error while handling #{message["method"] || "response"}: #{e.class}: #{e.message}")
+        @logger&.error("rblean: error while handling #{message["method"] || "response"}: #{e.class}: #{e.message}")
       end
 
       def fail_all

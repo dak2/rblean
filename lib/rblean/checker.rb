@@ -2,9 +2,9 @@
 
 require "json"
 
-module RLean
+module RbLean
   # Runs `lake check --json` at the project root. Every judgement is Lake's:
-  # rlean only runs it and mirrors the report.
+  # rblean only runs it and mirrors the report.
   module Checker
     module_function
 

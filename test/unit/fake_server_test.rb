@@ -4,7 +4,7 @@ require_relative "../test_helper"
 
 # Server / Document / Protocol against the fake LSP server in test/support.
 class FakeServerTest < Minitest::Test
-  include RLeanTestHelper
+  include RbLeanTestHelper
 
   def teardown
     assert_no_leftover_processes
@@ -12,7 +12,7 @@ class FakeServerTest < Minitest::Test
   end
 
   def open_fake(mode = "normal", **kw, &)
-    RLean.open(lean: fake_lean(mode), timeout: 10, **kw, &)
+    RbLean.open(lean: fake_lean(mode), timeout: 10, **kw, &)
   end
 
   def test_elaborate_and_messages_in_character_columns
@@ -21,7 +21,7 @@ class FakeServerTest < Minitest::Test
       assert_equal 1, r.errors.size
       m = r.errors.first
       assert_equal [2, 3], [m.line, m.column]
-      assert_equal RLean::Position.new(line: 2, column: 8), m.span.stop
+      assert_equal RbLean::Position.new(line: 2, column: 8), m.span.stop
       refute r.success?
       assert s.elaborate("fine").success?
     end
@@ -34,8 +34,8 @@ class FakeServerTest < Minitest::Test
       assert_equal ["x : Nat\n⊢ 0:5"], r.goals(line: 1, column: 3).map(&:text)
       h = r.hover(line: 1, column: 3)
       assert_equal "at 0:5", h.markdown
-      assert_equal RLean::Position.new(line: 1, column: 3), h.span.start
-      assert_equal RLean::Position.new(line: 1, column: 4), h.span.stop
+      assert_equal RbLean::Position.new(line: 1, column: 3), h.span.start
+      assert_equal RbLean::Position.new(line: 1, column: 4), h.span.stop
     end
   end
 
@@ -61,7 +61,7 @@ class FakeServerTest < Minitest::Test
       assert_match %r{\Afile:///.*/Foo\.lean\z}, doc.uri
       doc.close
       assert_empty s.documents
-      assert_raises(RLean::ClosedError) { doc.elaborate }
+      assert_raises(RbLean::ClosedError) { doc.elaborate }
     end
   end
 
@@ -89,12 +89,12 @@ class FakeServerTest < Minitest::Test
   end
 
   def test_crash_raises_server_crashed_with_stderr_and_status
-    s = RLean.open(lean: fake_lean("crash"), timeout: 10)
-    err = assert_raises(RLean::ServerCrashed) { s.elaborate("x") }
+    s = RbLean.open(lean: fake_lean("crash"), timeout: 10)
+    err = assert_raises(RbLean::ServerCrashed) { s.elaborate("x") }
     assert_includes err.stderr, "boom"
     assert_equal 3, err.status.exitstatus
     # Later calls raise the same.
-    assert_raises(RLean::ServerCrashed) { s.elaborate("x") }
+    assert_raises(RbLean::ServerCrashed) { s.elaborate("x") }
   ensure
     s&.close
   end
@@ -102,41 +102,41 @@ class FakeServerTest < Minitest::Test
   def test_timeout_cancels_and_replaces_the_scratch_document
     open_fake("slow", timeout: 0.3) do |s|
       first_uri = s.instance_variable_get(:@scratch_pool).pop.tap { |d| s.instance_variable_get(:@scratch_pool).push(d) }.uri
-      err = assert_raises(RLean::TimeoutError) { s.elaborate("x") }
+      err = assert_raises(RbLean::TimeoutError) { s.elaborate("x") }
       assert_equal "elaborate", err.method_name
       assert_in_delta 0.3, err.seconds
       second = s.instance_variable_get(:@scratch_pool).pop
       refute_equal first_uri, second.uri
       s.instance_variable_get(:@scratch_pool).push(second)
       # The server keeps working after a timeout.
-      assert_raises(RLean::TimeoutError) { s.elaborate("y", timeout: 0.1) }
+      assert_raises(RbLean::TimeoutError) { s.elaborate("y", timeout: 0.1) }
     end
   end
 
   def test_document_timeout_resends_next_time
     open_fake("slow", timeout: 0.2) do |s|
       doc = s.document("D.lean", "x")
-      assert_raises(RLean::TimeoutError) { doc.elaborate }
+      assert_raises(RbLean::TimeoutError) { doc.elaborate }
       assert_equal 1, doc.version
-      assert_raises(RLean::TimeoutError) { doc.elaborate }
+      assert_raises(RbLean::TimeoutError) { doc.elaborate }
       assert_equal 2, doc.version, "the same text is sent again with a new version"
     end
   end
 
   def test_closed_server
-    s = RLean.open(lean: fake_lean)
+    s = RbLean.open(lean: fake_lean)
     r = s.elaborate("x")
     s.close
     s.close # idempotent
     assert s.closed?
-    assert_raises(RLean::ClosedError) { s.elaborate("x") }
-    assert_raises(RLean::ClosedError) { r.goals(line: 1, column: 0) }
+    assert_raises(RbLean::ClosedError) { s.elaborate("x") }
+    assert_raises(RbLean::ClosedError) { r.goals(line: 1, column: 0) }
   end
 
   def test_block_form_closes_on_exception
     server = nil
     assert_raises(RuntimeError) do
-      RLean.open(lean: fake_lean) do |s|
+      RbLean.open(lean: fake_lean) do |s|
         server = s
         raise "boom"
       end
@@ -178,7 +178,7 @@ class FakeServerTest < Minitest::Test
         begin
           s.elaborate("x")
           wr.write("no error")
-        rescue RLean::ClosedError
+        rescue RbLean::ClosedError
           wr.write("closed")
         end
         wr.close

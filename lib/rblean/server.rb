@@ -3,7 +3,7 @@
 require "uri"
 require "logger"
 
-module RLean
+module RbLean
   # A running Lean language server (`lean --server`, or `lake serve` in a Lake
   # project). Safe to use from several threads: different documents are
   # elaborated in parallel, operations on one document are serialized.
@@ -11,7 +11,7 @@ module RLean
   # Locks are always taken in the order Document -> Server -> Transport.
   class Server
     # Lean waits this long after an edit before reporting, to avoid flicker in
-    # editors. rlean has no use for it.
+    # editors. rblean has no use for it.
     SERVER_ARGS = ["-Dserver.reportDelayMs=0"].freeze
     STRICT_ARGS = ["-DwarningAsError=true"].freeze
 
@@ -47,7 +47,7 @@ module RLean
       @toolchain = Toolchain.detect(project:, lean:)
       @root = @toolchain.chdir
       @timeout = timeout
-      @debug = ENV["RLEAN_DEBUG"] == "1"
+      @debug = ENV["RBLEAN_DEBUG"] == "1"
       @logger = logger || (@debug ? Logger.new($stderr) : nil)
       @lock = Mutex.new
       @closed = false
@@ -148,7 +148,7 @@ module RLean
     # the protocol version ("0.3.0"), so this asks `lean --version` (once).
     def version = @toolchain.version
 
-    def inspect = "#<RLean::Server root=#{root} version=#{version.inspect}#{" closed" if closed?}>"
+    def inspect = "#<RbLean::Server root=#{root} version=#{version.inspect}#{" closed" if closed?}>"
 
     private
 
@@ -156,7 +156,7 @@ module RLean
       result = @protocol.request("initialize", {
                                    "processId" => Process.pid,
                                    "rootUri" => file_uri(@root),
-                                   "clientInfo" => { "name" => "rlean", "version" => RLean::VERSION },
+                                   "clientInfo" => { "name" => "rblean", "version" => RbLean::VERSION },
                                    "capabilities" => {
                                      "textDocument" => {
                                        "hover" => { "contentFormat" => %w[markdown plaintext] },
@@ -179,7 +179,7 @@ module RLean
 
     def new_scratch_document
       n = @lock.synchronize { @scratch_seq += 1 }
-      name = "RLeanScratch_#{Process.pid}_#{n}.lean"
+      name = "RbLeanScratch_#{Process.pid}_#{n}.lean"
       uri = uri_for(name)
       doc = Document.new(self, name, uri, "", scratch: true)
       @lock.synchronize { @documents[uri] = doc }

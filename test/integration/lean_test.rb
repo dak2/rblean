@@ -4,7 +4,7 @@ require_relative "../test_helper"
 
 # Against a real Lean. Skipped when no lean is found.
 class LeanIntegrationTest < Minitest::Test
-  include RLeanTestHelper
+  include RbLeanTestHelper
 
   THEOREM = <<~LEAN
     theorem t (n : Nat) : n + 0 = n := by
@@ -25,7 +25,7 @@ class LeanIntegrationTest < Minitest::Test
 
   # A shared server would be faster, but each test owns one so that the
   # leftover-process check covers every path.
-  def with_lean(**kw, &) = RLean.open(timeout: 60, **kw, &)
+  def with_lean(**kw, &) = RbLean.open(timeout: 60, **kw, &)
 
   # --- the 8 tests carried over from lean_client --------------------------------
 
@@ -67,7 +67,7 @@ class LeanIntegrationTest < Minitest::Test
       r = l.elaborate("theorem a : 2 + 2 = 4 := rfl")
       h = r.hover(line: 1, column: 14)
       assert_includes h.markdown, "Nat"
-      assert_kind_of RLean::Span, h.span
+      assert_kind_of RbLean::Span, h.span
     end
   end
 
@@ -82,16 +82,16 @@ class LeanIntegrationTest < Minitest::Test
   end
 
   def test_batch
-    assert_equal ["42"], RLean.elaborate("#eval 6 * 7").infos.map(&:text)
-    r = RLean.elaborate("example : 1 = 2 := by decide")
+    assert_equal ["42"], RbLean.elaborate("#eval 6 * 7").infos.map(&:text)
+    r = RbLean.elaborate("example : 1 = 2 := by decide")
     assert_match(/\A1:22: error:/, r.errors.first.to_s)
-    assert_raises(RLean::NoServerError) { r.goals(line: 1, column: 0) }
+    assert_raises(RbLean::NoServerError) { r.goals(line: 1, column: 0) }
   end
 
   # --- added for 0.1 ------------------------------------------------------------------
 
   def test_positions_are_characters_and_match_batch
-    batch = RLean.elaborate(EMOJI).errors.map(&:span)
+    batch = RbLean.elaborate(EMOJI).errors.map(&:span)
     with_lean do |l|
       server = l.elaborate(EMOJI).errors.map(&:span)
       refute_empty server
@@ -132,19 +132,19 @@ class LeanIntegrationTest < Minitest::Test
 
   def test_timeout_then_keep_using
     with_lean do |l|
-      err = assert_raises(RLean::TimeoutError) { l.elaborate("#eval IO.sleep 5000", timeout: 0.5) }
+      err = assert_raises(RbLean::TimeoutError) { l.elaborate("#eval IO.sleep 5000", timeout: 0.5) }
       assert_equal "elaborate", err.method_name
       assert_equal ["1"], l.elaborate("#eval 1").infos.map(&:text)
 
       doc = l.document("Slow.lean", "#eval IO.sleep 3000\n#eval 2")
-      assert_raises(RLean::TimeoutError) { doc.elaborate(timeout: 0.3) }
+      assert_raises(RbLean::TimeoutError) { doc.elaborate(timeout: 0.3) }
       assert_equal ["2"], doc.elaborate(timeout: 30).infos.map(&:text)
     end
   end
 
   def test_strict_makes_warnings_errors
     with_lean(strict: true) { |l| refute l.elaborate("theorem s : 1 = 1 := sorry").success? }
-    refute RLean.elaborate("theorem s : 1 = 1 := sorry", strict: true).success?
+    refute RbLean.elaborate("theorem s : 1 = 1 := sorry", strict: true).success?
   end
 
   def test_version
@@ -152,15 +152,15 @@ class LeanIntegrationTest < Minitest::Test
   end
 
   def test_closed
-    l = RLean.open
+    l = RbLean.open
     r = l.elaborate(THEOREM)
     l.close
-    assert_raises(RLean::ClosedError) { l.elaborate("#eval 1") }
-    assert_raises(RLean::ClosedError) { r.goals(line: 2, column: 2) }
+    assert_raises(RbLean::ClosedError) { l.elaborate("#eval 1") }
+    assert_raises(RbLean::ClosedError) { r.goals(line: 2, column: 2) }
   end
 
   def test_batch_reports_import_failure
-    r = RLean.elaborate("import Does.Not.Exist\n#eval 1")
+    r = RbLean.elaborate("import Does.Not.Exist\n#eval 1")
     refute r.success?
   end
 end

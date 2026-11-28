@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-module RLean
+module RbLean
   module Internal
-    # Converts between rlean positions (1-based lines, 0-based character
+    # Converts between rblean positions (1-based lines, 0-based character
     # columns) and LSP positions (0-based lines, 0-based UTF-16 columns).
     module Positions
       module_function
@@ -34,7 +34,7 @@ module RLean
         chars + [units - count, 0].max
       end
 
-      # rlean (line, column) => LSP {"line", "character"}
+      # rblean (line, column) => LSP {"line", "character"}
       def to_lsp(lines, line, column)
         { "line" => line - 1, "character" => char_to_utf16(lines[line - 1], column) }
       end

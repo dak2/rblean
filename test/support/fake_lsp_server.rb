@@ -10,12 +10,12 @@
 #   server_request  sends client/registerCapability before diagnostics
 #   stale           publishes a stale (older version) diagnostic last
 
-require_relative "../../lib/rlean/errors"
-require_relative "../../lib/rlean/internal/transport"
+require_relative "../../lib/rblean/errors"
+require_relative "../../lib/rblean/internal/transport"
 
 MODE = ENV.fetch("FAKE_LSP_MODE", "normal")
 $stdout.sync = true
-transport = RLean::Internal::Transport.new($stdin, $stdout)
+transport = RbLean::Internal::Transport.new($stdin, $stdout)
 docs = {}
 pending_waits = {}
 got_response = false

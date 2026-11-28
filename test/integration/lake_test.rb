@@ -5,11 +5,11 @@ require "open3"
 
 # lake serve / lake env lean / lake check on a small Lake project.
 class LakeIntegrationTest < Minitest::Test
-  include RLeanTestHelper
+  include RbLeanTestHelper
 
   def self.project
     @project ||= begin
-      dir = Dir.mktmpdir("rlean-lake")
+      dir = Dir.mktmpdir("rblean-lake")
       File.write(File.join(dir, "lakefile.toml"), <<~TOML)
         name = "demo"
         defaultTargets = ["Demo"]
@@ -37,7 +37,7 @@ class LakeIntegrationTest < Minitest::Test
   end
 
   def test_lake_serve_imports_project_modules
-    RLean.open(project: self.class.project) do |l|
+    RbLean.open(project: self.class.project) do |l|
       r = l.elaborate("import Demo\n#eval hello")
       assert_equal ["\"world\""], r.infos.map(&:text)
       doc = l.open_file(File.join(self.class.project, "Demo.lean"))
@@ -47,33 +47,33 @@ class LakeIntegrationTest < Minitest::Test
   end
 
   def test_batch_in_project
-    r = RLean.elaborate("import Demo\n#eval hello", project: self.class.project)
+    r = RbLean.elaborate("import Demo\n#eval hello", project: self.class.project)
     assert_equal ["\"world\""], r.infos.map(&:text)
   end
 
   def test_check_not_a_project
     Dir.mktmpdir do |d|
-      assert_raises(RLean::CheckerUnavailable) { RLean.check(project: d) }
+      assert_raises(RbLean::CheckerUnavailable) { RbLean.check(project: d) }
     end
   end
 
   # lake check needs Linux and bwrap. It is slow (it rebuilds in a sandbox),
-  # so it runs only when RLEAN_TEST_CHECK=1.
+  # so it runs only when RBLEAN_TEST_CHECK=1.
   def test_check_accepts_and_rejects
-    skip "set RLEAN_TEST_CHECK=1 to run lake check" unless ENV["RLEAN_TEST_CHECK"] == "1"
+    skip "set RBLEAN_TEST_CHECK=1 to run lake check" unless ENV["RBLEAN_TEST_CHECK"] == "1"
     skip "lake check needs Linux" unless RUBY_PLATFORM.include?("linux")
     skip "lake check needs bwrap" unless system("command -v bwrap > /dev/null 2>&1")
 
-    report = RLean.check(project: self.class.project)
+    report = RbLean.check(project: self.class.project)
     assert report.success?, report.raw.inspect
     assert report.sandboxed
     assert report.steps["build_report"].success?
 
-    Dir.mktmpdir("rlean-bad") do |bad|
+    Dir.mktmpdir("rblean-bad") do |bad|
       FileUtils.cp_r(Dir.glob(File.join(self.class.project, "*")), bad)
       FileUtils.cp(File.join(self.class.project, "lake-manifest.json"), bad) if File.exist?(File.join(self.class.project, "lake-manifest.json"))
       File.write(File.join(bad, "Demo.lean"), "axiom cheat : False\ntheorem bad : 1 = 2 := cheat.elim\n")
-      report = RLean.check(project: bad)
+      report = RbLean.check(project: bad)
       refute report.success?
       assert_equal "failure", report.judgement
     end

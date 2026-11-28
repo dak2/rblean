@@ -1,17 +1,17 @@
 # frozen_string_literal: true
 
-module RLean
-  # Base class of every error rlean raises. Errors in the Lean code itself are
+module RbLean
+  # Base class of every error rblean raises. Errors in the Lean code itself are
   # never raised: they come back as messages of a Result.
   class Error < StandardError; end
 
   # lean / lake could not be found.
   class ToolchainNotFound < Error
     INSTALL_HINT = <<~HINT.chomp
-      rlean does not ship Lean. Install it with elan, which also picks the
+      rblean does not ship Lean. Install it with elan, which also picks the
       version a project's lean-toolchain asks for:
         curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh
-      (see https://lean-lang.org/install/). Or pass lean: / set RLEAN_LEAN.
+      (see https://lean-lang.org/install/). Or pass lean: / set RBLEAN_LEAN.
     HINT
 
     attr_reader :searched
@@ -60,9 +60,9 @@ module RLean
   # A call on a server (or document) that has been closed, or from a forked child.
   class ClosedError < Error; end
 
-  # goals / hover were asked of a Result made without a server (RLean.elaborate).
+  # goals / hover were asked of a Result made without a server (RbLean.elaborate).
   class NoServerError < Error
-    def initialize(message = "this Result was made without a server; use RLean.open to query goals or hover")
+    def initialize(message = "this Result was made without a server; use RbLean.open to query goals or hover")
       super
     end
   end

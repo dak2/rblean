@@ -2,10 +2,10 @@
 
 require "open3"
 
-module RLean
+module RbLean
   # The lean / lake executables in use and their version.
   #
-  # Search order: the lean: argument, RLEAN_LEAN / RLEAN_LAKE, LEAN / LAKE,
+  # Search order: the lean: argument, RBLEAN_LEAN / RBLEAN_LAKE, LEAN / LAKE,
   # PATH, then elan's bin directory. elan's shims read lean-toolchain in the
   # working directory, so everything is run with chdir: project.
   class Toolchain
@@ -26,8 +26,8 @@ module RLean
         searched << candidate
         lake_path = executable(candidate)
       else
-        lean_path = from_env(env, %w[RLEAN_LEAN LEAN], searched)
-        lake_path = from_env(env, %w[RLEAN_LAKE LAKE], searched)
+        lean_path = from_env(env, %w[RBLEAN_LEAN LEAN], searched)
+        lake_path = from_env(env, %w[RBLEAN_LAKE LAKE], searched)
         dirs = path_dirs(env)
         lean_path ||= from_dirs(dirs, "lean", searched)
         lake_path ||= if lean_path && executable(File.join(File.dirname(lean_path), "lake"))
@@ -107,6 +107,6 @@ module RLean
       lake || raise(ToolchainNotFound.new("lake not found next to #{lean}", searched: [lean]))
     end
 
-    def inspect = "#<RLean::Toolchain lean=#{lean} lake=#{lake.inspect}>"
+    def inspect = "#<RbLean::Toolchain lean=#{lean} lake=#{lake.inspect}>"
   end
 end

@@ -1,16 +1,16 @@
 # frozen_string_literal: true
 
 require_relative "../test_helper"
-require "rlean/cli"
+require "rblean/cli"
 require "stringio"
 
 class CLITest < Minitest::Test
-  include RLeanTestHelper
+  include RbLeanTestHelper
 
   def run_cli(*argv)
     out = StringIO.new
     err = StringIO.new
-    code = RLean::CLI.start(argv, out:, err:)
+    code = RbLean::CLI.start(argv, out:, err:)
     [code, out.string, err.string]
   end
 
@@ -71,6 +71,6 @@ class CLITest < Minitest::Test
 
     code, out, = run_cli("version")
     assert_equal 0, code
-    assert_match(/\Arlean #{Regexp.escape(RLean::VERSION)}\nLean \d/, out)
+    assert_match(/\Arblean #{Regexp.escape(RbLean::VERSION)}\nLean \d/, out)
   end
 end

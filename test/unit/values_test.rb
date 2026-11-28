@@ -3,11 +3,11 @@
 require_relative "../test_helper"
 
 class ValuesTest < Minitest::Test
-  def pos(l, c) = RLean::Position.new(line: l, column: c)
-  def span(*a) = RLean::Span.new(start: pos(a[0], a[1]), stop: pos(a[2], a[3]))
+  def pos(l, c) = RbLean::Position.new(line: l, column: c)
+  def span(*a) = RbLean::Span.new(start: pos(a[0], a[1]), stop: pos(a[2], a[3]))
 
   def msg(severity, text, l = 1, c = 0)
-    RLean::Message.new(severity:, text:, span: span(l, c, l, c + 1))
+    RbLean::Message.new(severity:, text:, span: span(l, c, l, c + 1))
   end
 
   def test_message_to_s_is_gcc_style
@@ -29,40 +29,40 @@ class ValuesTest < Minitest::Test
   end
 
   def test_result_filters_and_success
-    r = RLean::Result.new(messages: [msg(:warning, "w"), msg(:information, "i")], source: "x")
+    r = RbLean::Result.new(messages: [msg(:warning, "w"), msg(:information, "i")], source: "x")
     assert r.success?
     assert_equal ["w"], r.warnings.map(&:text)
     assert_equal ["i"], r.infos.map(&:text)
     assert_equal %w[w i], r.map(&:text)
-    refute RLean::Result.new(messages: [msg(:error, "e")], source: "x").success?
+    refute RbLean::Result.new(messages: [msg(:error, "e")], source: "x").success?
   end
 
   def test_result_is_immutable_and_compares_messages_and_source
-    a = RLean::Result.new(messages: [msg(:error, "e")], source: "x")
-    b = RLean::Result.new(messages: [msg(:error, "e")], source: "x", document: Object.new, version: 3)
+    a = RbLean::Result.new(messages: [msg(:error, "e")], source: "x")
+    b = RbLean::Result.new(messages: [msg(:error, "e")], source: "x", document: Object.new, version: 3)
     assert a.frozen?
     assert a.messages.frozen?
     assert_equal a, b
     assert_equal a.hash, b.hash
-    refute_equal a, RLean::Result.new(messages: [], source: "x")
+    refute_equal a, RbLean::Result.new(messages: [], source: "x")
   end
 
   def test_result_without_server_raises_no_server_error
-    r = RLean::Result.new(messages: [], source: "x")
-    assert_raises(RLean::NoServerError) { r.goals(line: 1, column: 0) }
-    assert_raises(RLean::NoServerError) { r.hover(line: 1, column: 0) }
+    r = RbLean::Result.new(messages: [], source: "x")
+    assert_raises(RbLean::NoServerError) { r.goals(line: 1, column: 0) }
+    assert_raises(RbLean::NoServerError) { r.hover(line: 1, column: 0) }
   end
 
   def test_goal_target
-    assert_equal "n + 0 = n", RLean::Goal.new(text: "n : Nat\n⊢ n + 0 = n").target
-    assert_equal "p", RLean::Goal.new(text: "p").target
+    assert_equal "n + 0 = n", RbLean::Goal.new(text: "n : Nat\n⊢ n + 0 = n").target
+    assert_equal "p", RbLean::Goal.new(text: "p").target
   end
 
   def test_message_from_lsp_converts_utf16
     lines = ["😀😀 bad"]
     d = { "range" => { "start" => { "line" => 0, "character" => 5 }, "end" => { "line" => 0, "character" => 8 } },
           "severity" => 2, "message" => "hm" }
-    m = RLean::Document.message_from_lsp(lines, d)
+    m = RbLean::Document.message_from_lsp(lines, d)
     assert_equal :warning, m.severity
     assert_equal span(1, 3, 1, 6), m.span
   end
@@ -73,7 +73,7 @@ class ValuesTest < Minitest::Test
       {"severity":"information","pos":{"line":2,"column":0},"endPos":null,"data":"42"}
       not json at all
     OUT
-    ms = RLean::Batch.parse(out)
+    ms = RbLean::Batch.parse(out)
     assert_equal [:error, :information, :information], ms.map(&:severity)
     assert_equal span(1, 22, 1, 28), ms[0].span
     assert_equal span(2, 0, 2, 0), ms[1].span
@@ -90,7 +90,7 @@ class ValuesTest < Minitest::Test
         "kernel_reports" => { "Lean default" => { "output" => { "str" => { "string" => "" } }, "judgement" => "skipped" } }
       }
     }
-    r = RLean::Checker.report(raw)
+    r = RbLean::Checker.report(raw)
     refute r.success?
     assert r.sandboxed
     assert_equal "outerr", r.steps["build_report"].output
@@ -101,7 +101,7 @@ class ValuesTest < Minitest::Test
   end
 
   def test_check_report_parse_finds_last_object
-    assert_equal "accepted", RLean::Checker.parse_report(%(noise\n{"judgement": "accepted",\n "report": {}}\n))["judgement"]
-    assert_nil RLean::Checker.parse_report("nothing")
+    assert_equal "accepted", RbLean::Checker.parse_report(%(noise\n{"judgement": "accepted",\n "report": {}}\n))["judgement"]
+    assert_nil RbLean::Checker.parse_report("nothing")
   end
 end

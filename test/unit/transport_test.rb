@@ -6,7 +6,7 @@ require "stringio"
 class TransportTest < Minitest::Test
   def transport_for(bytes)
     input = StringIO.new(bytes.b)
-    RLean::Internal::Transport.new(input, StringIO.new)
+    RbLean::Internal::Transport.new(input, StringIO.new)
   end
 
   def frame(json)
@@ -16,7 +16,7 @@ class TransportTest < Minitest::Test
 
   def test_write_counts_bytes_not_characters
     out = StringIO.new
-    t = RLean::Internal::Transport.new(StringIO.new, out)
+    t = RbLean::Internal::Transport.new(StringIO.new, out)
     t.write({ "text" => "⊢ 😀" })
     data = out.string.b
     header, body = data.split("\r\n\r\n".b, 2)
@@ -40,7 +40,7 @@ class TransportTest < Minitest::Test
 
   def test_header_split_across_pipe_writes
     r, w = IO.pipe
-    t = RLean::Internal::Transport.new(r, StringIO.new)
+    t = RbLean::Internal::Transport.new(r, StringIO.new)
     data = frame('{"x":"€"}')
     writer = Thread.new do
       data.each_char.each_slice(3) do |chunk|
@@ -62,13 +62,13 @@ class TransportTest < Minitest::Test
   end
 
   def test_missing_length_raises
-    assert_raises(RLean::Error) { transport_for("X: 1\r\n\r\n{}").read }
+    assert_raises(RbLean::Error) { transport_for("X: 1\r\n\r\n{}").read }
   end
 
   def test_concurrent_writes_do_not_interleave
     r, w = IO.pipe
-    writer = RLean::Internal::Transport.new(StringIO.new, w)
-    reader = RLean::Internal::Transport.new(r, StringIO.new)
+    writer = RbLean::Internal::Transport.new(StringIO.new, w)
+    reader = RbLean::Internal::Transport.new(r, StringIO.new)
     threads = 8.times.map do |i|
       Thread.new { 50.times { |j| writer.write({ "i" => i, "j" => j, "pad" => "😀" * 100 }) } }
     end

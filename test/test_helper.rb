@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
-require "rlean"
+require "rblean"
 require "minitest/autorun"
 require "tmpdir"
 require "fileutils"
 
-module RLeanTestHelper
+module RbLeanTestHelper
   FAKE_SERVER = File.expand_path("support/fake_lsp_server.rb", __dir__)
 
   # Every process below this one (children, grandchildren, ...).
@@ -34,7 +34,7 @@ module RLeanTestHelper
     deadline = Time.now + 5
     left = []
     loop do
-      left = RLeanTestHelper.descendants.reject { |_, comm| comm == "ps" }
+      left = RbLeanTestHelper.descendants.reject { |_, comm| comm == "ps" }
       left.reject! { |_, comm| !comm.match?(/lean|lake|ruby/) }
       break if left.empty? || Time.now > deadline
 
@@ -45,7 +45,7 @@ module RLeanTestHelper
 
   # A directory with an executable named `lean` that runs the fake LSP server.
   def fake_lean_dir(mode = "normal")
-    dir = Dir.mktmpdir("rlean-fake")
+    dir = Dir.mktmpdir("rblean-fake")
     path = File.join(dir, "lean")
     File.write(path, <<~SH)
       #!/bin/sh
@@ -70,8 +70,8 @@ module RealLean
     return @toolchain if defined?(@toolchain)
 
     @toolchain = begin
-      RLean::Toolchain.detect(need_lake: false)
-    rescue RLean::ToolchainNotFound
+      RbLean::Toolchain.detect(need_lake: false)
+    rescue RbLean::ToolchainNotFound
       nil
     end
   end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module RLean
+module RbLean
   # A named document kept open on the server (advanced API). Each document has
   # its own Lean worker process, which reuses the unchanged prefix when the
   # text is edited. The name only makes the URI: nothing is written to disk.
@@ -94,7 +94,7 @@ module RLean
       nil
     end
 
-    def inspect = "#<RLean::Document #{name} version=#{@version}>"
+    def inspect = "#<RbLean::Document #{name} version=#{@version}>"
 
     # --- used by Result -----------------------------------------------------
 

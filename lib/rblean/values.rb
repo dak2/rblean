@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module RLean
+module RbLean
   # A position in a source. line is 1-based, column is 0-based and counted in
   # characters (code points), the same as Lean's own "line:col" and String#[].
   Position = Data.define(:line, :column) do
@@ -78,7 +78,7 @@ module RLean
     def infos = messages.select(&:info?)
 
     # Lean reported no error (exit status 0 of `lean`). A `sorry` is a warning,
-    # so this can be true for an incomplete proof: use RLean.check for that.
+    # so this can be true for an incomplete proof: use RbLean.check for that.
     def success? = errors.empty?
 
     # Goals at a position, asked of the very source this result was made from.
@@ -98,7 +98,7 @@ module RLean
     def hash = [self.class, messages, source].hash
 
     def inspect
-      "#<RLean::Result success=#{success?} errors=#{errors.size} warnings=#{warnings.size} infos=#{infos.size}>"
+      "#<RbLean::Result success=#{success?} errors=#{errors.size} warnings=#{warnings.size} infos=#{infos.size}>"
     end
 
     private

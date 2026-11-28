@@ -4,7 +4,7 @@ require_relative "../test_helper"
 
 class ToolchainTest < Minitest::Test
   def setup
-    @dir = Dir.mktmpdir("rlean-tc")
+    @dir = Dir.mktmpdir("rblean-tc")
   end
 
   def teardown
@@ -19,23 +19,23 @@ class ToolchainTest < Minitest::Test
     path
   end
 
-  def detect(env, **kw) = RLean::Toolchain.detect(env:, **kw)
+  def detect(env, **kw) = RbLean::Toolchain.detect(env:, **kw)
 
   def test_argument_wins_and_lake_is_taken_next_to_it
     lean = exe("arg", "lean")
     lake = exe("arg", "lake")
     exe("env", "lean")
-    tc = detect({ "RLEAN_LEAN" => File.join(@dir, "env", "lean"), "PATH" => "" }, lean:)
+    tc = detect({ "RBLEAN_LEAN" => File.join(@dir, "env", "lean"), "PATH" => "" }, lean:)
     assert_equal lean, tc.lean
     assert_equal lake, tc.lake
   end
 
-  def test_rlean_env_before_plain_env_before_path
+  def test_rblean_env_before_plain_env_before_path
     r = exe("r", "lean")
     l = exe("l", "lean")
     exe("p", "lean")
     path = File.join(@dir, "p")
-    assert_equal r, detect({ "RLEAN_LEAN" => r, "LEAN" => l, "PATH" => path }).lean
+    assert_equal r, detect({ "RBLEAN_LEAN" => r, "LEAN" => l, "PATH" => path }).lean
     assert_equal l, detect({ "LEAN" => l, "PATH" => path }).lean
     assert_equal File.join(path, "lean"), detect({ "PATH" => path }).lean
   end
@@ -44,7 +44,7 @@ class ToolchainTest < Minitest::Test
     lean = exe("a", "lean")
     exe("a", "lake")
     other = exe("b", "lake")
-    assert_equal other, detect({ "LEAN" => lean, "RLEAN_LAKE" => other, "PATH" => "" }).lake
+    assert_equal other, detect({ "LEAN" => lean, "RBLEAN_LAKE" => other, "PATH" => "" }).lake
     assert_equal File.join(@dir, "a", "lake"), detect({ "LEAN" => lean, "PATH" => "" }).lake
   end
 
@@ -56,7 +56,7 @@ class ToolchainTest < Minitest::Test
   end
 
   def test_not_found_lists_searched_places
-    err = assert_raises(RLean::ToolchainNotFound) { detect({ "PATH" => File.join(@dir, "none"), "HOME" => @dir }) }
+    err = assert_raises(RbLean::ToolchainNotFound) { detect({ "PATH" => File.join(@dir, "none"), "HOME" => @dir }) }
     assert_includes err.searched, File.join(@dir, "none", "lean")
     assert_includes err.searched, File.join(@dir, ".elan", "bin", "lean")
     assert_includes err.message, "elan-init.sh"
@@ -64,7 +64,7 @@ class ToolchainTest < Minitest::Test
 
   def test_project_requires_lake
     lean = exe("only", "lean")
-    assert_raises(RLean::ToolchainNotFound) { detect({ "PATH" => "" }, lean:, project: @dir) }
+    assert_raises(RbLean::ToolchainNotFound) { detect({ "PATH" => "" }, lean:, project: @dir) }
   end
 
   def test_version_runs_in_the_project_directory

@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
-module RLean
+module RbLean
   VERSION = "0.0.1"
 end

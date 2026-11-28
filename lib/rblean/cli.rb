@@ -2,11 +2,11 @@
 
 require "json"
 require "optparse"
-require_relative "../rlean"
+require_relative "../rblean"
 
-module RLean
-  # The rlean command. It only holds what Lean's own commands cannot do; every
-  # judgement is left to Lean / Lake, and rlean only calls and prints.
+module RbLean
+  # The rblean command. It only holds what Lean's own commands cannot do; every
+  # judgement is left to Lean / Lake, and rblean only calls and prints.
   class CLI
     EXIT_OK = 0
     EXIT_FAILED = 1
@@ -15,9 +15,9 @@ module RLean
 
     USAGE = <<~TEXT
       Usage:
-        rlean check                       lake check で証明が本当に正しいかを検証する
-        rlean goals FILE:LINE:COL         その位置のゴールを表示する
-        rlean version                     rlean と Lean のバージョンを表示する
+        rblean check                       lake check で証明が本当に正しいかを検証する
+        rblean goals FILE:LINE:COL         その位置のゴールを表示する
+        rblean version                     rblean と Lean のバージョンを表示する
 
       Options:
         -d, --dir DIR         Lake プロジェクトのルート（lake と同じ名前）
@@ -36,7 +36,7 @@ module RLean
       @options = { dir: nil, lean: nil, json: false, paranoid: false }
     end
 
-    def run(argv) = catch(:rlean_exit) { dispatch(argv) }
+    def run(argv) = catch(:rblean_exit) { dispatch(argv) }
 
     private
 
@@ -47,17 +47,17 @@ module RLean
       when "check" then run_check(args)
       when "goals" then run_goals(args)
       when "version" then run_version(args)
-      when "axioms" then usage_error("axioms is planned for rlean 0.2")
+      when "axioms" then usage_error("axioms is planned for rblean 0.2")
       when nil, "help" then @out.puts(USAGE).then { command ? EXIT_OK : EXIT_USAGE }
       else usage_error("unknown command: #{command}")
       end
     rescue OptionParser::ParseError, UsageError => e
       usage_error(e.message)
     rescue ToolchainNotFound, ServerCrashed, CheckerUnavailable => e
-      @err.puts("rlean: #{e.message}")
+      @err.puts("rblean: #{e.message}")
       EXIT_TOOLCHAIN
     rescue Error => e
-      @err.puts("rlean: #{e.message}")
+      @err.puts("rblean: #{e.message}")
       EXIT_TOOLCHAIN
     end
 
@@ -70,13 +70,13 @@ module RLean
         o.on("--paranoid") { @options[:paranoid] = true }
         o.on("-h", "--help") do
           @out.puts(USAGE)
-          throw :rlean_exit, EXIT_OK
+          throw :rblean_exit, EXIT_OK
         end
       end
     end
 
     def usage_error(message)
-      @err.puts("rlean: #{message}")
+      @err.puts("rblean: #{message}")
       @err.puts(USAGE)
       EXIT_USAGE
     end
@@ -85,7 +85,7 @@ module RLean
       raise UsageError, "check takes no arguments (it checks the whole project)" unless args.empty?
       raise UsageError, "check needs -d DIR (the Lake project root)" unless @options[:dir]
 
-      report = RLean.check(project: @options[:dir], paranoid: @options[:paranoid], lean: @options[:lean])
+      report = RbLean.check(project: @options[:dir], paranoid: @options[:paranoid], lean: @options[:lean])
       if @options[:json]
         @out.puts(JSON.pretty_generate(report.raw))
       else
@@ -120,7 +120,7 @@ module RLean
       file, line, column = parse_location(args.first)
       raise UsageError, "no such file: #{file}" unless File.file?(file)
 
-      RLean.open(project: @options[:dir], lean: @options[:lean]) do |lean|
+      RbLean.open(project: @options[:dir], lean: @options[:lean]) do |lean|
         doc = lean.open_file(file)
         result = doc.elaborate
         goals = doc.goals(line:, column:)
@@ -159,8 +159,8 @@ module RLean
     def run_version(args)
       raise UsageError, "version takes no arguments" unless args.empty?
 
-      @out.puts("rlean #{RLean::VERSION}")
-      tc = RLean.toolchain(project: @options[:dir], lean: @options[:lean])
+      @out.puts("rblean #{RbLean::VERSION}")
+      tc = RbLean.toolchain(project: @options[:dir], lean: @options[:lean])
       @out.puts("Lean #{tc.version} (#{tc.lean})")
       EXIT_OK
     end

@@ -5,7 +5,7 @@ require "open3"
 require "tempfile"
 require "tmpdir"
 
-module RLean
+module RbLean
   # One-shot elaboration without a server: `lean --json FILE`, or
   # `lake env lean --json FILE` at the root of a Lake project.
   module Batch
@@ -15,8 +15,8 @@ module RLean
     module_function
 
     def elaborate(source, project: nil, lean: nil, strict: false, timeout: nil)
-      Dir.mktmpdir("rlean") do |dir|
-        path = File.join(dir, "RLeanBatch.lean")
+      Dir.mktmpdir("rblean") do |dir|
+        path = File.join(dir, "RbLeanBatch.lean")
         File.write(path, source)
         run(path, source, project:, lean:, strict:, timeout:)
       end

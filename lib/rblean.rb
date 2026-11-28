@@ -1,19 +1,19 @@
 # frozen_string_literal: true
 
-require_relative "rlean/version"
-require_relative "rlean/errors"
-require_relative "rlean/values"
-require_relative "rlean/internal/positions"
-require_relative "rlean/internal/transport"
-require_relative "rlean/internal/protocol"
-require_relative "rlean/toolchain"
-require_relative "rlean/document"
-require_relative "rlean/server"
-require_relative "rlean/batch"
-require_relative "rlean/checker"
+require_relative "rblean/version"
+require_relative "rblean/errors"
+require_relative "rblean/values"
+require_relative "rblean/internal/positions"
+require_relative "rblean/internal/transport"
+require_relative "rblean/internal/protocol"
+require_relative "rblean/toolchain"
+require_relative "rblean/document"
+require_relative "rblean/server"
+require_relative "rblean/batch"
+require_relative "rblean/checker"
 
 # Drive Lean 4 from Ruby through the language server built into Lean.
-module RLean
+module RbLean
   module_function
 
   # Starts a Lean server. With a block, yields it and always closes it

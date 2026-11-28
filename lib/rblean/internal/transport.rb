@@ -3,7 +3,7 @@
 require "json"
 require "open3"
 
-module RLean
+module RbLean
   module Internal
     # JSON-RPC messages framed by Content-Length headers over a pair of IOs.
     # Lengths are counted in bytes; bodies are UTF-8.
@@ -21,7 +21,7 @@ module RLean
       # Writes one message. Safe to call from several threads.
       def write(message)
         body = JSON.generate(message).b
-        @logger&.debug("rlean --> #{body.dup.force_encoding(Encoding::UTF_8)}") if @debug
+        @logger&.debug("rblean --> #{body.dup.force_encoding(Encoding::UTF_8)}") if @debug
         @write_lock.synchronize do
           @output.write("Content-Length: #{body.bytesize}\r\n\r\n", body)
           @output.flush
@@ -47,7 +47,7 @@ module RLean
         return nil if body.nil? || body.bytesize < length
 
         body.force_encoding(Encoding::UTF_8)
-        @logger&.debug("rlean <-- #{body}") if @debug
+        @logger&.debug("rblean <-- #{body}") if @debug
         JSON.parse(body)
       end
 

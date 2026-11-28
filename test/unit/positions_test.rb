@@ -3,7 +3,7 @@
 require_relative "../test_helper"
 
 class PositionsTest < Minitest::Test
-  P = RLean::Internal::Positions
+  P = RbLean::Internal::Positions
 
   def test_ascii_is_unchanged
     assert_equal 5, P.char_to_utf16("hello world", 5)
@@ -48,10 +48,10 @@ class PositionsTest < Minitest::Test
   def test_to_and_from_lsp
     lines = P.lines("first\n😀 second")
     assert_equal({ "line" => 1, "character" => 3 }, P.to_lsp(lines, 2, 2))
-    assert_equal RLean::Position.new(line: 2, column: 2), P.from_lsp(lines, { "line" => 1, "character" => 3 })
+    assert_equal RbLean::Position.new(line: 2, column: 2), P.from_lsp(lines, { "line" => 1, "character" => 3 })
   end
 
   def test_missing_line_falls_back_to_raw_column
-    assert_equal RLean::Position.new(line: 5, column: 7), P.from_lsp([], { "line" => 4, "character" => 7 })
+    assert_equal RbLean::Position.new(line: 5, column: 7), P.from_lsp([], { "line" => 4, "character" => 7 })
   end
 end

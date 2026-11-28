@@ -1,5 +1,5 @@
-# Public API of rlean. RLean::Internal is not covered by compatibility promises.
-module RLean
+# Public API of rblean. RbLean::Internal is not covered by compatibility promises.
+module RbLean
   VERSION: String
 
   def self?.open: (?project: String?, ?lean: String?, ?strict: bool, ?timeout: Numeric, ?scratch: Integer, ?logger: untyped) -> Server
