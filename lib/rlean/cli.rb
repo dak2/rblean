@@ -1,0 +1,168 @@
+# frozen_string_literal: true
+
+require "json"
+require "optparse"
+require_relative "../rlean"
+
+module RLean
+  # The rlean command. It only holds what Lean's own commands cannot do; every
+  # judgement is left to Lean / Lake, and rlean only calls and prints.
+  class CLI
+    EXIT_OK = 0
+    EXIT_FAILED = 1
+    EXIT_USAGE = 2
+    EXIT_TOOLCHAIN = 3
+
+    USAGE = <<~TEXT
+      Usage:
+        rlean check                       lake check で証明が本当に正しいかを検証する
+        rlean goals FILE:LINE:COL         その位置のゴールを表示する
+        rlean version                     rlean と Lean のバージョンを表示する
+
+      Options:
+        -d, --dir DIR         Lake プロジェクトのルート（lake と同じ名前）
+            --lean PATH       lean の実行ファイル
+            --json            JSON で出力する（lean / lake と同じ名前）
+            --paranoid        check で、同梱の外部チェッカーでも検証する
+    TEXT
+
+    class UsageError < StandardError; end
+
+    def self.start(argv = ARGV, out: $stdout, err: $stderr) = new(out:, err:).run(argv)
+
+    def initialize(out: $stdout, err: $stderr)
+      @out = out
+      @err = err
+      @options = { dir: nil, lean: nil, json: false, paranoid: false }
+    end
+
+    def run(argv) = catch(:rlean_exit) { dispatch(argv) }
+
+    private
+
+    def dispatch(argv)
+      args = parser.parse(argv)
+      command = args.shift
+      case command
+      when "check" then run_check(args)
+      when "goals" then run_goals(args)
+      when "version" then run_version(args)
+      when "axioms" then usage_error("axioms is planned for rlean 0.2")
+      when nil, "help" then @out.puts(USAGE).then { command ? EXIT_OK : EXIT_USAGE }
+      else usage_error("unknown command: #{command}")
+      end
+    rescue OptionParser::ParseError, UsageError => e
+      usage_error(e.message)
+    rescue ToolchainNotFound, ServerCrashed, CheckerUnavailable => e
+      @err.puts("rlean: #{e.message}")
+      EXIT_TOOLCHAIN
+    rescue Error => e
+      @err.puts("rlean: #{e.message}")
+      EXIT_TOOLCHAIN
+    end
+
+    def parser
+      OptionParser.new do |o|
+        o.banner = USAGE
+        o.on("-d", "--dir DIR") { |v| @options[:dir] = v }
+        o.on("--lean PATH") { |v| @options[:lean] = v }
+        o.on("--json") { @options[:json] = true }
+        o.on("--paranoid") { @options[:paranoid] = true }
+        o.on("-h", "--help") do
+          @out.puts(USAGE)
+          throw :rlean_exit, EXIT_OK
+        end
+      end
+    end
+
+    def usage_error(message)
+      @err.puts("rlean: #{message}")
+      @err.puts(USAGE)
+      EXIT_USAGE
+    end
+
+    def run_check(args)
+      raise UsageError, "check takes no arguments (it checks the whole project)" unless args.empty?
+      raise UsageError, "check needs -d DIR (the Lake project root)" unless @options[:dir]
+
+      report = RLean.check(project: @options[:dir], paranoid: @options[:paranoid], lean: @options[:lean])
+      if @options[:json]
+        @out.puts(JSON.pretty_generate(report.raw))
+      else
+        print_report(report)
+      end
+      report.success? ? EXIT_OK : EXIT_FAILED
+    end
+
+    def print_report(report)
+      @out.puts("judgement: #{report.judgement}#{" (not sandboxed)" unless report.sandboxed}")
+      report.steps.each do |name, step|
+        if step.is_a?(Hash)
+          step.each { |kernel, s| print_step("#{name}/#{kernel}", s) }
+        else
+          print_step(name, step)
+        end
+      end
+    end
+
+    def print_step(name, step)
+      return unless step.is_a?(CheckReport::Step)
+
+      @out.puts("  #{name}: #{step.judgement}")
+      return if step.success? || step.output.to_s.strip.empty?
+
+      step.output.to_s.each_line { |l| @out.puts("    #{l.chomp}") }
+    end
+
+    def run_goals(args)
+      raise UsageError, "goals takes FILE:LINE:COL" unless args.size == 1
+
+      file, line, column = parse_location(args.first)
+      raise UsageError, "no such file: #{file}" unless File.file?(file)
+
+      RLean.open(project: @options[:dir], lean: @options[:lean]) do |lean|
+        doc = lean.open_file(file)
+        result = doc.elaborate
+        goals = doc.goals(line:, column:)
+        if @options[:json]
+          @out.puts(JSON.generate({
+                                    "goals" => goals.map(&:text),
+                                    "messages" => result.errors.map { |m| message_json(m) }
+                                  }))
+        else
+          result.errors.each { |m| @err.puts("#{file}:#{m}") }
+          @out.puts(goals.empty? ? "no goals" : goals.map(&:text).join("\n\n"))
+        end
+        result.success? ? EXIT_OK : EXIT_FAILED
+      end
+    end
+
+    def parse_location(arg)
+      m = arg.match(/\A(.+):(\d+):(\d+)\z/)
+      raise UsageError, "expected FILE:LINE:COL, got #{arg}" unless m
+
+      line = Integer(m[2], 10)
+      raise UsageError, "LINE starts at 1" if line < 1
+
+      [m[1], line, Integer(m[3], 10)]
+    end
+
+    def message_json(m)
+      {
+        "severity" => m.severity.to_s,
+        "pos" => { "line" => m.span.start.line, "column" => m.span.start.column },
+        "endPos" => { "line" => m.span.stop.line, "column" => m.span.stop.column },
+        "data" => m.text
+      }
+    end
+
+    def run_version(args)
+      raise UsageError, "version takes no arguments" unless args.empty?
+
+      @out.puts("rlean #{RLean::VERSION}")
+      tc = RLean.toolchain(project: @options[:dir], lean: @options[:lean])
+      @out.puts("Lean #{tc.version} (#{tc.lean})")
+      EXIT_OK
+    end
+  end
+end
