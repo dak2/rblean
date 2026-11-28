@@ -59,6 +59,7 @@ class ToolchainTest < Minitest::Test
     err = assert_raises(RLean::ToolchainNotFound) { detect({ "PATH" => File.join(@dir, "none"), "HOME" => @dir }) }
     assert_includes err.searched, File.join(@dir, "none", "lean")
     assert_includes err.searched, File.join(@dir, ".elan", "bin", "lean")
+    assert_includes err.message, "elan-init.sh"
   end
 
   def test_project_requires_lake

@@ -166,6 +166,7 @@ module RLean
   end
 
   class ToolchainNotFound < Error
+    INSTALL_HINT: String
     attr_reader searched: Array[String]
     def initialize: (?String? message, ?searched: Array[String]) -> void
   end

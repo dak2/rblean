@@ -7,11 +7,18 @@ module RLean
 
   # lean / lake could not be found.
   class ToolchainNotFound < Error
+    INSTALL_HINT = <<~HINT.chomp
+      rlean does not ship Lean. Install it with elan, which also picks the
+      version a project's lean-toolchain asks for:
+        curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh
+      (see https://lean-lang.org/install/). Or pass lean: / set RLEAN_LEAN.
+    HINT
+
     attr_reader :searched
 
     def initialize(message = nil, searched: [])
       @searched = searched.freeze
-      super(message || "Lean toolchain not found (searched: #{searched.join(", ")})")
+      super("#{message || "Lean toolchain not found (searched: #{searched.join(", ")})"}\n#{INSTALL_HINT}")
     end
   end
 
