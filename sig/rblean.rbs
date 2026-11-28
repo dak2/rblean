@@ -1,0 +1,267 @@
+module RbLean
+  VERSION: String
+
+  def self?.open: (?project: String?, ?lean: String?, ?strict: bool, ?timeout: Numeric, ?scratch: Integer, ?logger: untyped) -> Server
+               | [T] (?project: String?, ?lean: String?, ?strict: bool, ?timeout: Numeric, ?scratch: Integer, ?logger: untyped) { (Server) -> T } -> T
+  def self?.elaborate: (String source, ?project: String?, ?lean: String?, ?strict: bool, ?timeout: Numeric?) -> Result
+  def self?.elaborate_file: (String path, ?project: String?, ?lean: String?, ?strict: bool, ?timeout: Numeric?) -> Result
+  def self?.check: (project: String, ?paranoid: bool, ?lean: String?, ?timeout: Numeric?) -> CheckReport
+  def self?.toolchain: (?project: String?, ?lean: String?) -> Toolchain
+
+  type severity = :error | :warning | :information | :hint
+
+  class Position
+    include Comparable
+
+    attr_reader line: Integer
+    attr_reader column: Integer
+    def self.new: (line: Integer, column: Integer) -> instance
+    def initialize: (line: Integer, column: Integer) -> void
+    def <=>: (untyped other) -> Integer?
+    def with: (?line: Integer, ?column: Integer) -> Position
+    def to_h: () -> { line: Integer, column: Integer }
+  end
+
+  class Span
+    attr_reader start: Position
+    attr_reader stop: Position
+    def self.new: (start: Position, stop: Position) -> instance
+    def initialize: (start: Position, stop: Position) -> void
+    def with: (?start: Position, ?stop: Position) -> Span
+  end
+
+  class Message
+    attr_reader severity: severity
+    attr_reader text: String
+    attr_reader span: Span
+    def self.new: (severity: severity, text: String, span: Span) -> instance
+    def initialize: (severity: severity, text: String, span: Span) -> void
+    def line: () -> Integer
+    def column: () -> Integer
+    def error?: () -> bool
+    def warning?: () -> bool
+    def info?: () -> bool
+    def with: (?severity: severity, ?text: String, ?span: Span) -> Message
+  end
+
+  class Goal
+    attr_reader text: String
+    def self.new: (text: String) -> instance
+    def initialize: (text: String) -> void
+    def target: () -> String
+  end
+
+  class Hover
+    attr_reader markdown: String
+    attr_reader span: Span?
+    def self.new: (markdown: String, span: Span?) -> instance
+    def initialize: (markdown: String, span: Span?) -> void
+  end
+
+  class Result
+    include Enumerable[Message]
+
+    attr_reader messages: Array[Message]
+    attr_reader source: String
+
+    def initialize: (messages: Array[Message], source: String, ?document: Document?, ?version: Integer?) -> void
+    def each: () { (Message) -> void } -> Array[Message]
+            | () -> Enumerator[Message, Array[Message]]
+    def errors: () -> Array[Message]
+    def warnings: () -> Array[Message]
+    def infos: () -> Array[Message]
+    def success?: () -> bool
+    def goals: (line: Integer, column: Integer) -> Array[Goal]
+    def hover: (line: Integer, column: Integer) -> Hover?
+    def ==: (untyped other) -> bool
+    def eql?: (untyped other) -> bool
+    def hash: () -> Integer
+
+    private
+
+    @document: Document?
+    @version: Integer?
+    def document!: () -> Document
+  end
+
+  class CheckReport
+    class Step
+      attr_reader judgement: String
+      attr_reader output: String
+      def self.new: (judgement: String, output: String) -> instance
+      def initialize: (judgement: String, output: String) -> void
+      def success?: () -> bool
+      def skipped?: () -> bool
+      def failure?: () -> bool
+    end
+
+    attr_reader judgement: String
+    attr_reader sandboxed: bool?
+    attr_reader steps: Hash[String, Step | Hash[String, Step]]
+    attr_reader raw: Hash[String, untyped]
+    def self.new: (judgement: String, sandboxed: bool?, steps: Hash[String, Step | Hash[String, Step]], raw: Hash[String, untyped]) -> instance
+    def initialize: (judgement: String, sandboxed: bool?, steps: Hash[String, Step | Hash[String, Step]], raw: Hash[String, untyped]) -> void
+    def success?: () -> bool
+  end
+
+  interface _Env
+    def []: (String) -> String?
+    def fetch: (String, String) -> String
+  end
+
+  class Toolchain
+    attr_reader lean: String
+    attr_reader lake: String?
+    attr_reader project: String?
+
+    def self.detect: (?project: String?, ?lean: String?, ?need_lake: bool, ?env: _Env) -> Toolchain
+    def initialize: (lean: String, lake: String?, ?project: String?) -> void
+    def chdir: () -> String
+    def version: () -> String
+    def lake!: () -> String
+  end
+
+  class Server
+    SERVER_ARGS: Array[String]
+    STRICT_ARGS: Array[String]
+
+    attr_reader toolchain: Toolchain
+    attr_reader root: String
+    attr_reader timeout: Numeric
+    attr_reader protocol: Internal::Protocol
+
+    def initialize: (?project: String?, ?lean: String?, ?strict: bool, ?timeout: Numeric, ?scratch: Integer, ?logger: untyped) -> void
+    def elaborate: (String source, ?timeout: Numeric?) -> Result
+    def document: (String | _ToS name, ?String? text) -> Document
+    def open_file: (String path) -> Document
+    def documents: () -> Array[Document]
+    def version: () -> String
+    def close: () -> nil
+    def closed?: () -> bool
+  end
+
+  class Document
+    attr_reader name: String
+    attr_reader uri: String
+
+    def initialize: (Server server, String name, String uri, String text, ?scratch: bool) -> void
+    def text: () -> String
+    def version: () -> Integer
+    def scratch?: () -> bool
+    def closed?: () -> bool
+    def update: (String text) -> self
+    def elaborate: (?timeout: Numeric?) -> Result
+    def goals: (line: Integer, column: Integer, ?timeout: Numeric?) -> Array[Goal]
+    def hover: (line: Integer, column: Integer, ?timeout: Numeric?) -> Hover?
+    def close: () -> nil
+    def goals_at: (Integer? version, String source, line: Integer, column: Integer) -> Array[Goal]
+    def hover_at: (Integer? version, String source, line: Integer, column: Integer) -> Hover?
+    def receive_diagnostics: (Integer? version, Array[Hash[String, untyped]] diagnostics) -> void
+    def mark_for_resend!: () -> void
+    def self.message_from_lsp: (Array[String] lines, Hash[String, untyped] diagnostic) -> Message
+  end
+
+  class Error < StandardError
+  end
+
+  class ToolchainNotFound < Error
+    INSTALL_HINT: String
+    attr_reader searched: Array[String]
+    def initialize: (?String? message, ?searched: Array[String]) -> void
+  end
+
+  class TimeoutError < Error
+    attr_reader method_name: String
+    attr_reader seconds: Numeric?
+    def initialize: (String method_name, Numeric? seconds) -> void
+  end
+
+  class ServerError < Error
+    attr_reader code: Integer?
+    def initialize: (Integer? code, String message) -> void
+  end
+
+  class ServerCrashed < Error
+    attr_reader status: Process::Status?
+    attr_reader stderr: String
+    def initialize: (Process::Status? status, String stderr) -> void
+  end
+
+  class ClosedError < Error
+  end
+
+  class NoServerError < Error
+    def initialize: (?String message) -> void
+  end
+
+  class CheckerUnavailable < Error
+  end
+
+  module Batch
+    def self?.elaborate: (String source, ?project: String?, ?lean: String?, ?strict: bool, ?timeout: Numeric?) -> Result
+    def self?.elaborate_file: (String path, ?project: String?, ?lean: String?, ?strict: bool, ?timeout: Numeric?) -> Result
+    def self.run: (String path, String source, project: String?, lean: String?, strict: bool, timeout: Numeric?) -> Result
+    def self.parse: (String stdout) -> Array[Message]
+    def self.capture: (Array[String] command, chdir: String, timeout: Numeric?, ?method_name: String) -> [String, String, Process::Status]
+  end
+
+  module Checker
+    def self?.check: (project: String, ?paranoid: bool, ?lean: String?, ?timeout: Numeric?) -> CheckReport
+    def self.lean_version: (Toolchain toolchain) -> String
+    def self.parse_report: (String stdout) -> Hash[String, untyped]?
+    def self.report: (Hash[String, untyped] raw) -> CheckReport
+    def self.text_report: (Integer? exit_status, String stdout, String stderr) -> CheckReport
+  end
+
+  module Internal
+    module Positions
+      def self.lines: (String text) -> Array[String]
+      def self.char_to_utf16: (String? line, Integer column) -> Integer
+      def self.utf16_to_char: (String? line, Integer units) -> Integer
+      def self.to_lsp: (Array[String] lines, Integer line, Integer column) -> Hash[String, Integer]
+      def self.from_lsp: (Array[String] lines, Hash[String, Integer] pos) -> Position
+      def self.span_from_lsp: (Array[String] lines, Hash[String, Hash[String, Integer]] range) -> Span
+    end
+
+    class Transport
+      def initialize: (IO | untyped input, IO | untyped output, ?logger: untyped, ?debug: bool) -> void
+      def write: (Hash[String, untyped] message) -> void
+      def read: () -> Hash[String, untyped]?
+      def close_write: () -> void
+    end
+
+    class ChildProcess
+      STDERR_TAIL: Integer
+      attr_reader pid: Integer
+      attr_reader stdin: IO
+      attr_reader stdout: IO
+      def initialize: (Array[String] command, chdir: String, ?logger: untyped) -> void
+      def stderr_tail: () -> String
+      def alive?: () -> bool
+      def status: (?timeout: Numeric) -> Process::Status?
+      def wait: (Numeric timeout) -> bool
+      def signal: (String sig) -> void
+      def terminate: (?grace: Numeric, ?term_grace: Numeric) -> void
+    end
+
+    class Protocol
+      def initialize: (Transport transport, on_notification: ^(String, untyped) -> void, on_eof: ^() -> Error, ?logger: untyped) -> void
+      def request: (String method, untyped params, ?timeout: Numeric?) -> untyped
+      def notify: (String method, untyped params) -> void
+      def failed?: () -> bool
+      def failure: () -> Error?
+      def join: (?Numeric? timeout) -> untyped
+    end
+  end
+
+  class CLI
+    EXIT_OK: Integer
+    EXIT_FAILED: Integer
+    EXIT_USAGE: Integer
+    EXIT_TOOLCHAIN: Integer
+    USAGE: String
+    def self.start: (?Array[String] argv, ?out: IO | untyped, ?err: IO | untyped) -> Integer
+    def initialize: (?out: IO | untyped, ?err: IO | untyped) -> void
+    def run: (Array[String] argv) -> Integer
+  end
+end
