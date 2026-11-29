@@ -9,7 +9,7 @@ require_relative "rblean/toolchain"
 module RbLean
   module_function
 
-  def toolchain
-    Toolchain.detect
+  def toolchain(project: nil)
+    Toolchain.detect(project:, need_lake: false)
   end
 end

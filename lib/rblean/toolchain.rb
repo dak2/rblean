@@ -4,14 +4,22 @@ module RbLean
   class Toolchain
     attr_reader :lean
 
-    def self.detect
+    def self.detect(project: nil, need_lake: !project.nil?)
       searched = []
       dirs = path_dirs
       lean_path = from_dirs(dirs, "lean", searched)
+      lake_path = if lean_path && executable(File.join(File.dirname(lean_path), "lake"))
+                    File.join(File.dirname(lean_path), "lake")
+                  else
+                    from_dirs(dirs, "lake", searched)
+                  end
 
       raise ToolchainNotFound.new(searched: searched.uniq) unless lean_path
+      if need_lake && !lake_path
+        raise ToolchainNotFound.new("lake not found (searched: #{searched.uniq.join(", ")})", searched: searched.uniq)
+      end
 
-      new(lean: lean_path)
+      new(lean: lean_path, lake: lake_path, project: project && File.expand_path(project.to_s))
     end
 
     def self.executable(path)
@@ -37,8 +45,18 @@ module RbLean
     end
     private_class_method :executable, :path_dirs, :from_dirs
 
-    def initialize(lean:)
+    def initialize(lean:, lake:, project: nil)
       @lean = lean
+      @lake = lake
+      @project = project
     end
+
+    def lake!
+      lake || raise(ToolchainNotFound.new("lake not found next to #{lean}", searched: [lean]))
+    end
+
+    private
+
+    attr_reader :lake, :project
   end
 end

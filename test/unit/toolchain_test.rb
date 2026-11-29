@@ -33,6 +33,19 @@ class ToolchainTest < Minitest::Test
     assert_equal first, detect({ "PATH" => path("a", "b") }).lean
   end
 
+  def test_lake_next_to_lean_wins_over_path
+    exe("a", "lake")
+    exe("b", "lean")
+    lake = exe("b", "lake")
+    assert_equal lake, detect({ "PATH" => path("a", "b") }).lake!
+  end
+
+  def test_lake_falls_back_to_path
+    exe("a", "lean")
+    lake = exe("b", "lake")
+    assert_equal lake, detect({ "PATH" => path("a", "b") }).lake!
+  end
+
   def test_elan_bin_is_searched_last
     shim = exe("home", ".elan", "bin", "lean")
     tc = detect({ "PATH" => "", "HOME" => File.join(@dir, "home") })
@@ -45,5 +58,10 @@ class ToolchainTest < Minitest::Test
     assert_includes err.searched, File.join(@dir, "none", "lean")
     assert_includes err.searched, File.join(@dir, ".elan", "bin", "lean")
     assert_includes err.message, "https://lean-lang.org/install/"
+  end
+
+  def test_project_requires_lake
+    exe("only", "lean")
+    assert_raises(RbLean::ToolchainNotFound) { detect({ "PATH" => path("only") }, project: @dir) }
   end
 end

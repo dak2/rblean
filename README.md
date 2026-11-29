@@ -12,7 +12,7 @@ Drive Lean from Ruby. rblean talks LSP to the language server that ships with Le
 gem install rblean
 ```
 
-rblean does not bundle Lean. Install it with [elan](https://github.com/leanprover/elan), which also picks the version each project's `lean-toolchain` asks for. rblean looks for `lean` on `PATH`, then in `~/.elan/bin`.
+rblean does not bundle Lean. Install it with [elan](https://github.com/leanprover/elan), which also picks the version each project's `lean-toolchain` asks for. rblean looks for `lean` on `PATH`, then in `~/.elan/bin`, and takes the `lake` next to it.
 
 ## Development
 
