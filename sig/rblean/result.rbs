@@ -1,0 +1,12 @@
+module RbLean
+  class Result
+    attr_reader messages: Array[Message]
+    attr_reader source: String
+
+    def initialize: (messages: Array[Message], source: String) -> void
+    def errors: () -> Array[Message]
+    def warnings: () -> Array[Message]
+    def infos: () -> Array[Message]
+    def success?: () -> bool
+  end
+end

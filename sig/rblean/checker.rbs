@@ -1,0 +1,5 @@
+module RbLean
+  module Checker
+    def self?.check: (project: String, paranoid: bool) -> CheckReport
+  end
+end

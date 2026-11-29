@@ -1,0 +1,11 @@
+module RbLean
+  module Internal
+    class Protocol
+      def initialize: (Transport transport, on_notification: ^(String, untyped) -> void, on_eof: ^() -> Error, ?logger: untyped) -> void
+      def request: (String method, untyped params, ?timeout: Numeric?) -> untyped
+      def notify: (String method, untyped params, ?timeout: Numeric?) -> nil
+      def failed?: () -> bool
+      def failure: () -> Error?
+    end
+  end
+end

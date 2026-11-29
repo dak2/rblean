@@ -120,6 +120,7 @@ Exit status: 0 success; 1 `check` failed, or the file given to `goals` has error
 ```sh
 bundle install
 bundle exec rake test                       # unit + integration tests (integration tests skip without Lean)
+bundle exec steep check                     # type check
 ```
 
 ## License

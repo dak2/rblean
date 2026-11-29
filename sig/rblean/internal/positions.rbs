@@ -1,0 +1,9 @@
+module RbLean
+  module Internal
+    module Positions
+      def self.lines: (String text) -> Array[String]
+      def self.to_lsp: (Array[String] lines, Integer line, Integer column) -> Hash[String, Integer]
+      def self.span_from_lsp: (Array[String] lines, Hash[String, Hash[String, Integer]] range) -> Span
+    end
+  end
+end
