@@ -5,6 +5,7 @@ require_relative "rblean/errors"
 require_relative "rblean/message"
 require_relative "rblean/result"
 require_relative "rblean/internal/positions"
+require_relative "rblean/internal/transport"
 require_relative "rblean/toolchain"
 
 module RbLean
