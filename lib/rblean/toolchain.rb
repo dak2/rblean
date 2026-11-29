@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "open3"
+
 module RbLean
   class Toolchain
     attr_reader :lean
@@ -49,6 +51,22 @@ module RbLean
       @lean = lean
       @lake = lake
       @project = project
+      @version = nil
+      @version_lock = Mutex.new
+    end
+
+    # Not only for project: elan shims read lean-toolchain from the working directory.
+    def chdir = project || Dir.pwd
+
+    def version
+      @version_lock.synchronize do
+        @version ||= begin
+          out, status = Open3.capture2e(lean, "--version", chdir:)
+          raise ToolchainNotFound.new("`#{lean} --version` failed: #{out.strip}", searched: [lean]) unless status.success?
+
+          out[/version (\S+?),?\s/, 1] || out.strip
+        end
+      end
     end
 
     def lake!

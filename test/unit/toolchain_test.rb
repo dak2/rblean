@@ -64,4 +64,11 @@ class ToolchainTest < Minitest::Test
     exe("only", "lean")
     assert_raises(RbLean::ToolchainNotFound) { detect({ "PATH" => path("only") }, project: @dir) }
   end
+
+  def test_version_runs_in_the_project_directory
+    exe("v", "lean")
+    tc = detect({ "PATH" => path("v") }, project: @dir, need_lake: false)
+    assert_equal "9.9.9", tc.version
+    assert_equal File.expand_path(@dir), tc.chdir
+  end
 end
