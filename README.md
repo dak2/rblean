@@ -6,6 +6,14 @@ Drive Lean from Ruby. rblean talks LSP to the language server that ships with Le
 - Runtime dependencies: the Ruby standard library only.
 - Ruby 4.0 or later. Only tested on Linux so far; macOS has not been verified.
 
+## Installation
+
+```sh
+gem install rblean
+```
+
+rblean does not bundle Lean. Install it with [elan](https://github.com/leanprover/elan), which also picks the version each project's `lean-toolchain` asks for. rblean looks for `lean` on `PATH`, then in `~/.elan/bin`.
+
 ## Development
 
 ```sh
