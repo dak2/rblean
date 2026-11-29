@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new push to a pull request cancels its older runs, so stacked pull requests
+# don't pile up jobs that are already out of date.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit:
+    # Unit tests and the fake LSP server: no Lean needed.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        ruby: ["4.0", head]
+        # macOS runners are scarce: pull requests run macOS with Ruby 4.0 only.
+        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"macos-latest","ruby":"head"}]') || fromJSON('[]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - run: bundle exec rake test:unit
+
+  lean-versions:
+    # Latest stable, the two stables before it, and the latest rc.
+    # Linux runs every Ruby and Lean. macOS runners are scarce, so pull
+    # requests run macOS with Ruby 4.0 and the latest stable Lean only.
+    runs-on: ubuntu-latest
+    outputs:
+      integration: ${{ steps.pick.outputs.integration }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          tags=$(gh api --paginate repos/leanprover/lean4/releases --jq '.[].tag_name' | grep -E '^v4\.[0-9]+\.[0-9]+(-rc[0-9]+)?$')
+          stable=$(echo "$tags" | grep -v -- '-rc' | sort -V -r | head -3)
+          rc=$(echo "$tags" | grep -- '-rc' | sort -V -r | head -1)
+          latest=$(echo "$stable" | head -1)
+          versions=$(printf '%s\n%s\n' "$stable" "$rc" | sed '/^$/d' | jq -R . | jq -sc 'unique')
+          integration=$(jq -nc --argjson versions "$versions" --arg latest "$latest" --arg event "$EVENT" '
+            [ ("ubuntu-latest", "macos-latest") as $os | ("4.0", "head") as $ruby | $versions[] as $lean
+              | {os: $os, ruby: $ruby, lean: $lean}
+              | select($event != "pull_request" or .os != "macos-latest" or (.ruby == "4.0" and .lean == $latest)) ]')
+          echo "integration=$integration" >> "$GITHUB_OUTPUT"
+          echo "$integration"
+
+  integration:
+    needs: lean-versions
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.lean-versions.outputs.integration) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ matrix.lean }}
+      - name: Install Lean
+        run: |
+          # Not a single try: many jobs downloading from GitHub releases at once are sometimes refused.
+          # Not a plain command in the loop: bash -e would exit on the first failed download instead of retrying.
+          for i in 1 2 3; do
+            if { [ -x ~/.elan/bin/elan ] ||
+                 curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none; } &&
+               ~/.elan/bin/elan toolchain install leanprover/lean4:${{ matrix.lean }}; then
+              break
+            fi
+            sleep $((i * 20))
+          done
+          ~/.elan/bin/elan toolchain install leanprover/lean4:${{ matrix.lean }}
+          ~/.elan/bin/elan default leanprover/lean4:${{ matrix.lean }}
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Install bubblewrap (for lake check)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: lean --version
+      - name: Test
+        run: bundle exec rake test
