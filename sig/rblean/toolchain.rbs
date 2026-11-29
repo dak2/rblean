@@ -1,0 +1,8 @@
+module RbLean
+  class Toolchain
+    attr_reader lean: String
+
+    def self.detect: () -> Toolchain
+    def initialize: (lean: String) -> void
+  end
+end

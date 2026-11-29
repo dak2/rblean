@@ -1,0 +1,12 @@
+module RbLean
+  class CLI
+    EXIT_OK: Integer
+    EXIT_FAILED: Integer
+    EXIT_USAGE: Integer
+    EXIT_TOOLCHAIN: Integer
+    USAGE: String
+    def self.start: (Array[String] argv, ?out: untyped, ?err: untyped) -> Integer
+    def initialize: (out: untyped, err: untyped) -> void
+    def run: (Array[String] argv) -> Integer
+  end
+end
