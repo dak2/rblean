@@ -1,0 +1,8 @@
+module RbLean
+  class CheckReport
+    attr_reader output: String
+
+    def initialize: (success: bool, output: String) -> void
+    def success?: () -> bool
+  end
+end

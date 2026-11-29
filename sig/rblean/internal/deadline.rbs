@@ -1,0 +1,10 @@
+module RbLean
+  module Internal
+    class Deadline < Data
+      attr_reader at: Float?
+      def self.after: (Numeric? seconds) -> Deadline
+      def self.now: () -> Float
+      def remaining: () -> Numeric?
+    end
+  end
+end
