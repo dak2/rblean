@@ -49,4 +49,6 @@ module RbLean
   end
 
   class ClosedError < Error; end
+
+  class CheckerUnavailable < Error; end
 end

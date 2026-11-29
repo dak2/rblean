@@ -4,7 +4,7 @@ Drive Lean from Ruby. rblean talks LSP to the language server that ships with Le
 
 - No extra Lean packages: it uses the server Lean already has, so it follows your project's toolchain.
 - Runtime dependencies: the Ruby standard library, plus `logger`, which ships with Ruby but is a bundled gem since Ruby 4.0.
-- Ruby 4.0 or later. Only tested on Linux so far; macOS has not been verified.
+- Ruby 4.0 or later. Only tested on Linux so far; macOS has not been verified. `check` needs Linux, because `lake check` does.
 
 ## Installation
 
@@ -46,6 +46,10 @@ end
 
 # Elaborate once, without a server
 RbLean.elaborate("#eval 6 * 7").infos.map(&:text)  # => ["42"]
+
+# Verify that the proofs are really correct with lake check (Linux only)
+report = RbLean.check(project: "path/to/lake-project")
+report.success?                 # => true / false
 ```
 
 To import the modules of a Lake project, pass `project:` (run `lake build` there first).
@@ -64,6 +68,7 @@ end
 | `RbLean.open(...)` (no block) | `RbLean::Server` | The caller closes it |
 | `RbLean.elaborate(source, project: nil, strict: false)` | `RbLean::Result` | One-shot elaboration with `lean --json` |
 | `RbLean.elaborate_file(path, ...)` | `RbLean::Result` | One-shot elaboration of a file |
+| `RbLean.check(project:, paranoid: false)` | `RbLean::CheckReport` | Runs `lake check` and returns its report |
 | `RbLean.toolchain` | `RbLean::Toolchain` | The lean in use |
 
 - `strict: true` passes `-DwarningAsError=true` to Lean, so Lean itself reports warnings (including `sorry`) as errors.
@@ -74,6 +79,10 @@ end
 
 Lines are 1-based; columns are 0-based and counted in characters (code points). This matches the `line:col` Lean prints in its errors and the indices of Ruby's `String#[]`.
 rblean converts to and from LSP's UTF-16 columns internally, so the server and `RbLean.elaborate` give the same values.
+
+### `success?` and `check`
+
+`Result#success?` means "Lean reported no error" (exit status 0 of `lean`). A `sorry` is a warning, so it can be `true` for an incomplete proof. Leave the question of whether a proof is really correct to `RbLean.check` (`lake check`): rblean never judges proofs itself.
 
 ### Threads
 
@@ -90,12 +99,14 @@ Every error is a subclass of `RbLean::Error`. Mistakes in the Lean code are not 
 | `ServerError` | The server answered with an LSP error |
 | `ServerCrashed` | The Lean process exited (with its exit status and the tail of stderr) |
 | `ClosedError` | A call after `close` |
+| `CheckerUnavailable` | `lake check` cannot run (no bwrap, not Linux, not a Lake project, ...) |
 
 ## Development
 
 ```sh
 bundle install
 bundle exec rake test                       # unit + integration tests (integration tests skip without Lean)
+RBLEAN_TEST_CHECK=1 bundle exec rake test   # also run the lake check test (Linux + bwrap)
 ```
 
 ## License
