@@ -3,7 +3,7 @@
 Drive Lean from Ruby. rblean talks LSP to the language server that ships with Lean (`lean --server`, or `lake serve` in a Lake project) and returns messages, tactic goals and type information as Ruby objects.
 
 - No extra Lean packages: it uses the server Lean already has, so it follows your project's toolchain.
-- Runtime dependencies: the Ruby standard library only.
+- Runtime dependencies: the Ruby standard library, plus `logger`, which ships with Ruby but is a bundled gem since Ruby 4.0.
 - Ruby 4.0 or later. Only tested on Linux so far; macOS has not been verified.
 
 ## Installation
@@ -13,6 +13,68 @@ gem install rblean
 ```
 
 rblean does not bundle Lean. Install it with [elan](https://github.com/leanprover/elan), which also picks the version each project's `lean-toolchain` asks for. rblean looks for `lean` on `PATH`, then in `~/.elan/bin`.
+
+## Usage
+
+```ruby
+require "rblean"
+
+# Start a server and elaborate as often as you like. Lean is stopped when the block ends.
+RbLean.open do |lean|
+  r = lean.elaborate(<<~LEAN)
+    theorem t (n : Nat) : n + 0 = n := by
+      skip
+      simp
+  LEAN
+  r.success?                    # => true (Lean reported no error)
+
+  r = lean.elaborate("example : 1 = 2 := by decide")
+  e = r.errors.first
+  [e.line, e.column]            # => [1, 22]
+  e.text                        # => "Tactic `decide` proved that the proposition\n  1 = 2\nis false"
+end
+```
+
+To import the modules of a Lake project, pass `project:` (run `lake build` there first).
+
+```ruby
+RbLean.open(project: "path/to/lake-project") do |lean|
+  lean.elaborate("import MyProject\n#check MyProject.foo")
+end
+```
+
+### Entry points
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `RbLean.open(project: nil, strict: false, timeout: 60, scratch: 1, logger: nil) { \|server\| }` | the block's value | Starts a server and always closes it after the block |
+| `RbLean.open(...)` (no block) | `RbLean::Server` | The caller closes it |
+| `RbLean.toolchain` | `RbLean::Toolchain` | The lean in use |
+
+- `strict: true` passes `-DwarningAsError=true` to Lean, so Lean itself reports warnings (including `sorry`) as errors.
+- `scratch:` is the number of scratch documents used by unnamed `elaborate` calls, i.e. how many of them can run at once.
+- `logger:` takes a `Logger`-compatible object, which receives Lean's log messages and stderr. With `RBLEAN_DEBUG=1`, every JSON-RPC message sent and received is logged at debug level too.
+
+### Positions
+
+Lines are 1-based; columns are 0-based and counted in characters (code points). This matches the `line:col` Lean prints in its errors and the indices of Ruby's `String#[]`.
+rblean converts to and from LSP's UTF-16 columns internally.
+
+### Threads
+
+One `Server` can be used from several threads. Different documents are elaborated in parallel; operations on the same document run one at a time. Using a parent's `Server` from a forked child raises `RbLean::ClosedError`.
+
+### Errors
+
+Every error is a subclass of `RbLean::Error`. Mistakes in the Lean code are not raised: they come back as messages of a `Result`.
+
+| Error | When |
+| --- | --- |
+| `ToolchainNotFound` | lean cannot be found |
+| `TimeoutError` | `timeout:` passed (the request has been cancelled) |
+| `ServerError` | The server answered with an LSP error |
+| `ServerCrashed` | The Lean process exited (with its exit status and the tail of stderr) |
+| `ClosedError` | A call after `close` |
 
 ## Development
 

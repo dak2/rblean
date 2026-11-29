@@ -47,4 +47,6 @@ module RbLean
       super(msg)
     end
   end
+
+  class ClosedError < Error; end
 end
