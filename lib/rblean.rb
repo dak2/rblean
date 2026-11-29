@@ -14,6 +14,8 @@ require_relative "rblean/toolchain"
 require_relative "rblean/document"
 require_relative "rblean/server"
 require_relative "rblean/batch"
+require_relative "rblean/check_report"
+require_relative "rblean/checker"
 
 module RbLean
   module_function
@@ -35,6 +37,10 @@ module RbLean
 
   def elaborate_file(path, project: nil, strict: false, timeout: nil)
     Batch.elaborate_file(path, project:, strict:, timeout:)
+  end
+
+  def check(project:, paranoid: false)
+    Checker.check(project:, paranoid:)
   end
 
   def toolchain
