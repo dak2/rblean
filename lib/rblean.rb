@@ -7,6 +7,7 @@ require_relative "rblean/result"
 require_relative "rblean/internal/positions"
 require_relative "rblean/internal/transport"
 require_relative "rblean/internal/child_process"
+require_relative "rblean/internal/protocol"
 require_relative "rblean/toolchain"
 
 module RbLean
