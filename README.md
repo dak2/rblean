@@ -101,6 +101,23 @@ Every error is a subclass of `RbLean::Error`. Mistakes in the Lean code are not 
 | `ClosedError` | A call after `close` |
 | `CheckerUnavailable` | `lake check` cannot run (no bwrap, not Linux, not a Lake project, ...) |
 
+## CLI
+
+```
+rblean check                       verify with lake check that the proofs are really correct
+rblean goals FILE:LINE:COL         print the goals at a position
+rblean version                     print the rblean and Lean versions
+
+Options:
+  -d, --dir DIR         root of the Lake project (same name as lake's option)
+      --json            print JSON (same name as lean's / lake's option)
+      --paranoid        with check, also verify with the external checkers bundled with Lean
+```
+
+Exit status: 0 success; 1 `check` failed, or the file given to `goals` has errors; 2 usage error; 3 toolchain not found, server crashed, or `lake check` could not run.
+
+To just run one file through Lean and see its errors, use Lean's own `lean Foo.lean` / `lake lean Foo.lean`.
+
 ## Development
 
 ```sh

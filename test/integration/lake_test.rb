@@ -16,6 +16,12 @@ class LakeIntegrationTest < Minitest::Test
     assert_no_leftover_processes if RealLean.available?
   end
 
+  def test_document_in_project
+    RbLean.open(project: LakeProject.path) do |l|
+      assert l.document("Demo.lean").elaborate(File.read(File.join(LakeProject.path, "Demo.lean"))).success?
+    end
+  end
+
   def test_lake_serve_imports_project_modules
     RbLean.open(project: LakeProject.path) do |l|
       r = l.elaborate("import Demo\n#eval hello")
