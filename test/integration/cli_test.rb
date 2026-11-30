@@ -25,6 +25,7 @@ class CLITest < Minitest::Test
     assert_equal 2, run_cli.first
     assert_equal 2, run_cli("bogus").first
     assert_equal 2, run_cli("goals", "nofile").first
+    assert_equal 2, run_cli("axioms", "nofile", "t").first
     assert_equal 2, run_cli("--nope").first
     assert_equal 0, run_cli("--help").first
   end
@@ -65,6 +66,24 @@ class CLITest < Minitest::Test
       assert_equal 0, code
       assert_equal "n : Nat\n⊢ n + 0 = n\n", out
       assert_equal [0, "no tactic here\n"], run_cli("goals", "#{file}:1:0")[0, 2]
+    end
+  end
+
+  def test_axioms_with_real_lean
+    skip "lean not found" unless RealLean.available?
+
+    Dir.mktmpdir do |d|
+      file = File.join(d, "T.lean")
+      File.write(file, "open Classical\ntheorem 𝕜 (p : Prop) : p ∨ ¬p := em p\ntheorem 𝓝 : True := trivial\n")
+      code, out, = run_cli("axioms", file, "𝕜")
+      assert_equal 0, code
+      assert_equal "propext\nClassical.choice\nQuot.sound\n", out
+
+      assert_equal [0, "no axioms\n"], run_cli("axioms", file, "𝓝")[0, 2]
+
+      code, _, err = run_cli("axioms", file, "nope")
+      assert_equal 2, code
+      assert_includes err, "nope"
     end
   end
 
