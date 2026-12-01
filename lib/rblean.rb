@@ -8,10 +8,24 @@ require_relative "rblean/internal/positions"
 require_relative "rblean/internal/transport"
 require_relative "rblean/internal/child_process"
 require_relative "rblean/internal/protocol"
+require_relative "rblean/internal/deadline"
 require_relative "rblean/toolchain"
+require_relative "rblean/document"
+require_relative "rblean/server"
 
 module RbLean
   module_function
+
+  def open(project: nil, strict: false, timeout: 60, scratch: 1, logger: nil)
+    server = Server.new(project:, strict:, timeout:, scratch:, logger:)
+    return server unless block_given?
+
+    begin
+      yield server
+    ensure
+      server.close
+    end
+  end
 
   def toolchain
     Toolchain.detect

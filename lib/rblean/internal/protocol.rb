@@ -50,7 +50,7 @@ module RbLean
         @lock.synchronize { @pending.delete(id) } if id
       end
 
-      def notify(method, params)
+      def notify(method, params, timeout: nil)
         queue = Thread::Queue.new
         @lock.synchronize do
           raise @failure if @failure
@@ -58,7 +58,8 @@ module RbLean
           @pending[queue] = queue
         end
         post({ "jsonrpc" => "2.0", "method" => method, "params" => params }, reply: queue, acknowledge: true)
-        receive(queue)
+        raise TimeoutError.new(method, timeout) if receive(queue, timeout:).nil?
+
         nil
       ensure
         @lock.synchronize { @pending.delete(queue) } if queue
