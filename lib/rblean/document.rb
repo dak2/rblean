@@ -37,6 +37,13 @@ module RbLean
       end
     end
 
+    def hover(source, line:, column:, timeout: nil)
+      at("textDocument/hover", "hover", source, line, column, timeout) do |result|
+        # Not MarkedString: Lean always answers markdown MarkupContent.
+        result && result.fetch("contents").fetch("value")
+      end
+    end
+
     # Waits for a call already running on this document, so its didClose cannot overtake that call's text.
     def close
       locked(Internal::Deadline.after(nil)) do
