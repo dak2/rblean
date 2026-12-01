@@ -50,6 +50,10 @@ RbLean.open do |lean|
   # Expected type of the term at a position, e.g. at `rfl`
   lean.document("Term.lean").term_goal("example : 2 + 2 = 4 := rfl", line: 1, column: 23)
   # => #<data RbLean::Goal text="⊢ 2 + 2 = 4">
+
+  # Type and docstring under the cursor, as Markdown
+  lean.document("Term.lean").hover("example : 2 + 2 = 4 := rfl", line: 1, column: 23)
+  # => "```lean\nrfl.{u} {α : Sort u} {a : α} : a = a\n```\n***\n`rfl : a = a` is the unique constructor ..."
 end
 
 # Elaborate once, without a server

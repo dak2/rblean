@@ -40,6 +40,14 @@ class LeanIntegrationTest < Minitest::Test
     end
   end
 
+  def test_hover
+    with_lean do |l|
+      doc = l.document("T.lean")
+      assert_includes doc.hover("theorem a : 2 + 2 = 4 := rfl", line: 1, column: 25), "rfl"
+      assert_nil doc.hover("theorem a : 2 + 2 = 4 := rfl\n\n", line: 2, column: 0)
+    end
+  end
+
   def test_success
     with_lean { |l| assert l.elaborate("theorem a : 2 + 2 = 4 := rfl").success? }
   end
