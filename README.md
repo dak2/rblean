@@ -46,6 +46,10 @@ RbLean.open do |lean|
     r.success? && r.warnings.empty?
   end
   found                                  # => "simp"
+
+  # Expected type of the term at a position, e.g. at `rfl`
+  lean.document("Term.lean").term_goal("example : 2 + 2 = 4 := rfl", line: 1, column: 23)
+  # => #<data RbLean::Goal text="⊢ 2 + 2 = 4">
 end
 
 # Elaborate once, without a server
