@@ -33,6 +33,13 @@ class LeanIntegrationTest < Minitest::Test
     end
   end
 
+  def test_term_goal
+    with_lean do |l|
+      source = "example (𝕜 : Type) (x : 𝕜) : x = x := rfl"
+      assert_equal RbLean::Goal.new(text: "𝕜 : Type\nx : 𝕜\n⊢ x = x"), l.document("T.lean").term_goal(source, line: 1, column: 40)
+    end
+  end
+
   def test_success
     with_lean { |l| assert l.elaborate("theorem a : 2 + 2 = 4 := rfl").success? }
   end
