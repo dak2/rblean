@@ -48,6 +48,19 @@ class LeanIntegrationTest < Minitest::Test
     end
   end
 
+  def test_definition
+    with_lean do |l|
+      doc = l.document("T.lean")
+      source = "theorem 𝕜 : True := trivial\nexample : True := 𝕜\n"
+      span = RbLean::Span.new(start: RbLean::Position.new(line: 1, column: 8), stop: RbLean::Position.new(line: 1, column: 9))
+      assert_equal [RbLean::Location.new(uri: doc.uri, span:)], doc.definition(source, line: 2, column: 18)
+
+      prelude = doc.definition(source, line: 1, column: 20).first
+      assert_match %r{/Init/.+\.lean\z}, prelude.uri
+      assert_operator prelude.span.start.line, :>, 1
+    end
+  end
+
   def test_success
     with_lean { |l| assert l.elaborate("theorem a : 2 + 2 = 4 := rfl").success? }
   end

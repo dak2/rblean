@@ -54,6 +54,10 @@ RbLean.open do |lean|
   # Type and docstring under the cursor, as Markdown
   lean.document("Term.lean").hover("example : 2 + 2 = 4 := rfl", line: 1, column: 23)
   # => "```lean\nrfl.{u} {α : Sort u} {a : α} : a = a\n```\n***\n`rfl : a = a` is the unique constructor ..."
+
+  # Where the name at a position is defined
+  lean.document("Term.lean").definition("example : 2 + 2 = 4 := rfl", line: 1, column: 23)
+  # => [#<data RbLean::Location uri="file:///.../src/lean/Init/Prelude.lean", span=...>]
 end
 
 # Elaborate once, without a server

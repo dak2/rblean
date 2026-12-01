@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "uri"
+
 module RbLean
   class Document
     attr_reader :uri
@@ -41,6 +43,16 @@ module RbLean
       at("textDocument/hover", "hover", source, line, column, timeout) do |result|
         # Not MarkedString: Lean always answers markdown MarkupContent.
         result && result.fetch("contents").fetch("value")
+      end
+    end
+
+    def definition(source, line:, column:, timeout: nil)
+      at("textDocument/definition", "definition", source, line, column, timeout) do |links|
+        links.map do |link|
+          target = link.fetch("targetUri")
+          lines = target == uri ? Internal::Positions.lines(source.to_s) : target_lines(target)
+          Location.new(uri: target, span: Internal::Positions.span_from_lsp(lines, link.fetch("targetSelectionRange")))
+        end
       end
     end
 
@@ -185,6 +197,13 @@ module RbLean
           "textDocument" => { "uri" => uri, "languageId" => "lean4", "version" => @version, "text" => text }
         }]
       end
+    end
+
+    def target_lines(target)
+      Internal::Positions.lines(File.read(URI.decode_uri_component(URI(target).path), encoding: Encoding::UTF_8))
+    rescue SystemCallError
+      # Not raised: without the target's text, columns stay in UTF-16 units, which differ only after characters above U+FFFF.
+      []
     end
 
     def build_result(text)
