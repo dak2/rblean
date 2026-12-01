@@ -1,0 +1,7 @@
+module RbLean
+  class Location < Data
+    attr_reader uri: String
+    attr_reader span: Span
+    def initialize: (uri: String, span: Span) -> void
+  end
+end
