@@ -4,34 +4,53 @@ module RbLean
   class Document
     attr_reader :uri
 
-    def initialize(server, uri)
+    def initialize(server, uri, timeout)
       @server = server
       @uri = uri
+      @timeout = timeout
+      # Not a Mutex: waiting for the document must end at the caller's deadline.
+      @token = Thread::SizedQueue.new(1)
+      @token.push(true)
+      @closed = false
       @version = 0
       @opened = false
+      @lost = false
+      @text = nil
       @diag_lock = Mutex.new
       @diagnostics = {}
     end
 
-    def elaborate(source, deadline)
-      text = source.to_s.dup.freeze
-      sync!(text, deadline)
-      @server.protocol.request("textDocument/waitForDiagnostics",
-                               { "uri" => uri, "version" => @version }, timeout: deadline.remaining)
-      build_result(text)
+    def elaborate(source, timeout: nil)
+      elaborated("elaborate", source, timeout) { |text, _| build_result(text) }
     end
 
+    def goals(source, line:, column:, timeout: nil)
+      raise ArgumentError, "line must be at least 1" if line < 1
+      raise ArgumentError, "column must be at least 0" if column.negative?
+
+      elaborated("goals", source, timeout) do |text, deadline|
+        position = Internal::Positions.to_lsp(Internal::Positions.lines(text), line, column)
+        result = @server.protocol.request("$/lean/plainGoal", { "textDocument" => { "uri" => uri }, "position" => position },
+                                          timeout: deadline.remaining)
+        # Not [] for null: null means no tactic at the position, while [] means every goal is closed.
+        result && result.fetch("goals").map { |g| Goal.new(text: g) }
+      end
+    end
+
+    # Waits for a call already running on this document, so its didClose cannot overtake that call's text.
     def close
-      if @opened && !@server.closed?
-        begin
-          # Not waited for: a failure would be ignored anyway, and a stuck pipe must not hold up the caller.
-          @server.protocol.notify("textDocument/didClose", { "textDocument" => { "uri" => uri } }, timeout: 0)
-        rescue Error
-          nil
-        end
+      locked(Internal::Deadline.after(nil)) do
+        next if @closed
+
+        @closed = true
+        close_on_server
+        @text = nil
       end
       @server.__send__(:forget, self)
+      nil
     end
+
+    def closed? = @closed
 
     def receive_diagnostics(version, diagnostics)
       @diag_lock.synchronize do
@@ -47,13 +66,93 @@ module RbLean
 
     private
 
+    def elaborated(name, source, timeout)
+      seconds = timeout || @timeout
+      deadline = Internal::Deadline.after(seconds)
+      text = source.to_s.dup.freeze
+      check_encoding!(text)
+      locked(deadline) do
+        # Not sent once the deadline has passed while waiting: it would replace the text of the call that held the document.
+        raise TimeoutError.new(name, seconds) if deadline.remaining&.zero?
+        raise ClosedError, "document is closed" if @closed
+
+        @server.__send__(:ensure_open!)
+        # Not resent when unchanged: goals after elaborate would otherwise make Lean elaborate the same text again.
+        sync!(text, deadline) unless @opened && text == @text
+        @server.protocol.request("textDocument/waitForDiagnostics",
+                                 { "uri" => uri, "version" => @version }, timeout: deadline.remaining)
+        yield text, deadline
+      end
+    rescue TimeoutError
+      raise TimeoutError.new(name, seconds)
+    end
+
+    def locked(deadline)
+      # Not interruptible between taking and returning the token: a lost token would block the document for good.
+      Thread.handle_interrupt(Object => :never) do
+        token = Thread.handle_interrupt(Object => :on_blocking) { @token.pop(timeout: deadline.remaining) }
+        raise TimeoutError.new("lock", deadline.remaining) unless token
+
+        begin
+          Thread.handle_interrupt(Object => :immediate) { yield }
+        ensure
+          @token.push(token)
+        end
+      end
+    end
+
+    def check_encoding!(text)
+      utf8 = text.encoding == Encoding::BINARY ? text.dup.force_encoding(Encoding::UTF_8) : text
+      raise ArgumentError, "source is not valid #{utf8.encoding}" unless utf8.valid_encoding?
+    end
+
     def sync!(text, deadline)
-      @version += 1
-      @diag_lock.synchronize { @diagnostics.delete_if { |v, _| v < @version } }
-      notification = text_notification(text)
-      # Not set after notify returns: a timed-out didOpen is still delivered by the writer, so close must send didClose.
-      @opened = true
-      @server.protocol.notify(*notification, timeout: deadline.remaining)
+      # Not interruptible outside notify: the state and what Lean was sent must not drift apart.
+      Thread.handle_interrupt(Object => :never) do
+        reopen! if @lost
+        was_opened = @opened
+        @version += 1
+        @text = nil
+        @diag_lock.synchronize { @diagnostics.delete_if { |v, _| v < @version } }
+        notification = text_notification(text)
+        # Not set after notify returns: a timed-out didOpen is still delivered by the writer, so close must send didClose.
+        @opened = true
+        begin
+          Thread.handle_interrupt(Object => :immediate) do
+            @server.protocol.notify(*notification, timeout: deadline.remaining)
+          end
+        rescue TimeoutError
+          # Queued: the writer still sends it.
+          @text = text
+          raise
+        rescue StandardError
+          # Not sent: the writer refused the message, or the server is gone.
+          @opened = was_opened
+          raise
+        rescue Exception
+          # Not known whether it was queued: the next call starts the document again.
+          @lost = true
+          raise
+        end
+        @text = text
+      end
+    end
+
+    def reopen!
+      close_on_server
+      @lost = false
+    end
+
+    def close_on_server
+      if @opened && !@server.closed?
+        begin
+          # Not waited for: a failure would be ignored anyway, and a stuck pipe must not hold up the caller.
+          @server.protocol.notify("textDocument/didClose", { "textDocument" => { "uri" => uri } }, timeout: 0)
+        rescue Error
+          nil
+        end
+      end
+      @opened = false
     end
 
     def text_notification(text)

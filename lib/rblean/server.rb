@@ -78,10 +78,7 @@ module RbLean
 
         reusable = false
         begin
-          result = Thread.handle_interrupt(Object => :immediate) do
-            ensure_open!
-            doc.elaborate(source, deadline)
-          end
+          result = Thread.handle_interrupt(Object => :immediate) { doc.elaborate(source, timeout: deadline.remaining) }
           reusable = true
           result
         rescue TimeoutError
@@ -94,6 +91,12 @@ module RbLean
           @scratch_pool.push(reusable ? doc : replace_scratch_document(doc))
         end
       end
+    end
+
+    def document(name)
+      ensure_open!
+      uri = uri_for(name.to_s)
+      @lock.synchronize { @documents[uri] ||= Document.new(self, uri, @timeout) }
     end
 
     def close
@@ -146,7 +149,7 @@ module RbLean
     def new_scratch_document
       n = @lock.synchronize { @scratch_seq += 1 }
       uri = uri_for("RbLeanScratch_#{Process.pid}_#{n}.lean")
-      doc = Document.new(self, uri)
+      doc = Document.new(self, uri, @timeout)
       @lock.synchronize { @documents[uri] = doc }
       doc
     end

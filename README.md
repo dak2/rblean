@@ -32,6 +32,16 @@ RbLean.open do |lean|
   e = r.errors.first
   [e.line, e.column]            # => [1, 22]
   e.text                        # => "Tactic `decide` proved that the proposition\n  1 = 2\nis false"
+
+  # Keep elaborating one named document; Lean reuses the unchanged prefix
+  source = "theorem g : 2 + 2 = 4 := by\n  sorry\n"
+  doc = lean.document("Search.lean")
+  doc.goals(source, line: 2, column: 2)  # => [#<data RbLean::Goal text="⊢ 2 + 2 = 4">] (nil outside a tactic)
+  found = %w[simp rfl decide].find do |tactic|
+    r = doc.elaborate(source.sub("sorry", tactic))
+    r.success? && r.warnings.empty?
+  end
+  found                                  # => "simp"
 end
 ```
 

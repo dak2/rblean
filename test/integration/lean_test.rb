@@ -24,6 +24,15 @@ class LeanIntegrationTest < Minitest::Test
   # Not a shared server: each test must leave no process behind.
   def with_lean(**kw, &) = RbLean.open(timeout: 60, **kw, &)
 
+  def test_goals
+    with_lean do |l|
+      doc = l.document("T.lean")
+      assert_equal [RbLean::Goal.new(text: "n : Nat\n⊢ n + 0 = n")], doc.goals(THEOREM, line: 2, column: 2)
+      assert_equal [], doc.goals(THEOREM, line: 3, column: 6)
+      assert_nil doc.goals(THEOREM, line: 1, column: 0)
+    end
+  end
+
   def test_success
     with_lean { |l| assert l.elaborate("theorem a : 2 + 2 = 4 := rfl").success? }
   end
