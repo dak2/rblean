@@ -2,63 +2,35 @@
 
 module RbLean
   class Document
-    attr_reader :name, :uri
+    attr_reader :uri
 
-    def initialize(server, name, uri, text, scratch: false)
+    def initialize(server, uri)
       @server = server
-      @name = name
       @uri = uri
-      @scratch = scratch
-      @lock = Mutex.new
-      @diag_lock = Mutex.new
-      @text = text.to_s.dup.freeze
       @version = 0
-      @sent_text = nil
-      @resend = false
       @opened = false
-      @closed = false
+      @diag_lock = Mutex.new
       @diagnostics = {}
     end
 
-    def text = @lock.synchronize { @text }
-
-    def version = @lock.synchronize { @version }
-
-    def scratch? = @scratch
-
-    def closed? = @closed || @server.closed?
-
-    def update(text)
-      @lock.synchronize do
-        ensure_usable!
-        @text = text.to_s.dup.freeze
-        sync!
-      end
-      self
-    end
-
-    def elaborate(timeout: nil)
-      @lock.synchronize do
-        ensure_usable!
-        sync!
-        wait!(timeout)
-        build_result
-      end
+    def elaborate(source, deadline)
+      text = source.to_s.dup.freeze
+      sync!(text, deadline)
+      @server.protocol.request("textDocument/waitForDiagnostics",
+                               { "uri" => uri, "version" => @version }, timeout: deadline.remaining)
+      build_result(text)
     end
 
     def close
-      @lock.synchronize do
-        return if @closed
-
-        @closed = true
+      if @opened && !@server.closed?
         begin
-          @server.protocol.notify("textDocument/didClose", { "textDocument" => { "uri" => uri } }) if @opened && !@server.closed?
+          # Not waited for: a failure would be ignored anyway, and a stuck pipe must not hold up the caller.
+          @server.protocol.notify("textDocument/didClose", { "textDocument" => { "uri" => uri } }, timeout: 0)
         rescue Error
           nil
         end
       end
       @server.__send__(:forget, self)
-      nil
     end
 
     def receive_diagnostics(version, diagnostics)
@@ -75,51 +47,35 @@ module RbLean
 
     private
 
-    def ensure_usable!
-      raise ClosedError, "document #{name} is closed" if @closed
-
-      @server.__send__(:ensure_open!)
-    end
-
-    def timeout_for(timeout) = timeout || @server.timeout
-
-    def sync!
-      return if @opened && !@resend && @sent_text.equal?(@text)
-
-      protocol = @server.protocol
+    def sync!(text, deadline)
       @version += 1
       @diag_lock.synchronize { @diagnostics.delete_if { |v, _| v < @version } }
+      notification = text_notification(text)
+      # Not set after notify returns: a timed-out didOpen is still delivered by the writer, so close must send didClose.
+      @opened = true
+      @server.protocol.notify(*notification, timeout: deadline.remaining)
+    end
+
+    def text_notification(text)
       # Not incremental changes: Lean reuses the unchanged prefix of the full text.
       if @opened
-        protocol.notify("textDocument/didChange", {
-                          "textDocument" => { "uri" => uri, "version" => @version },
-                          "contentChanges" => [{ "text" => @text }]
-                        })
+        ["textDocument/didChange", {
+          "textDocument" => { "uri" => uri, "version" => @version },
+          "contentChanges" => [{ "text" => text }]
+        }]
       else
-        protocol.notify("textDocument/didOpen", {
-                          "textDocument" => { "uri" => uri, "languageId" => "lean4", "version" => @version, "text" => @text }
-                        })
-        @opened = true
+        ["textDocument/didOpen", {
+          "textDocument" => { "uri" => uri, "languageId" => "lean4", "version" => @version, "text" => text }
+        }]
       end
-      @sent_text = @text
-      @resend = false
     end
 
-    def wait!(timeout)
-      seconds = timeout_for(timeout)
-      @server.protocol.request("textDocument/waitForDiagnostics",
-                               { "uri" => uri, "version" => @version }, timeout: seconds)
-    rescue TimeoutError
-      @resend = true
-      raise TimeoutError.new("elaborate", seconds)
-    end
-
-    def build_result
-      lines = Internal::Positions.lines(@text)
+    def build_result(text)
+      lines = Internal::Positions.lines(text)
       raw = @diag_lock.synchronize { @diagnostics[@version] } || []
       messages = raw.map { |d| self.class.message_from_lsp(lines, d) }
       messages.sort_by! { |m| [m.span.start.line, m.span.start.column] }
-      Result.new(messages:, source: @text)
+      Result.new(messages:, source: text)
     end
 
     SEVERITIES = { 1 => :error, 2 => :warning, 3 => :information, 4 => :hint }.freeze

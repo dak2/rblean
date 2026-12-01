@@ -9,8 +9,6 @@ module RbLean
     SERVER_ARGS = ["-Dserver.reportDelayMs=0"].freeze
     STRICT_ARGS = ["-DwarningAsError=true"].freeze
 
-    attr_reader :toolchain, :root, :timeout
-
     attr_reader :protocol
 
     @registry = []
@@ -34,7 +32,7 @@ module RbLean
     def initialize(project: nil, strict: false, timeout: 60, scratch: 1, logger: nil)
       raise ArgumentError, "scratch must be at least 1" if scratch < 1
 
-      @toolchain = Toolchain.detect
+      toolchain = Toolchain.detect
       # Not only for project: elan shims read lean-toolchain from the working directory.
       @root = project ? File.expand_path(project.to_s) : Dir.pwd
       @timeout = timeout
@@ -49,9 +47,9 @@ module RbLean
 
       args = SERVER_ARGS + (strict ? STRICT_ARGS : [])
       command = if project
-                  [File.join(File.dirname(@toolchain.lean), "lake"), "serve", "--", *args]
+                  [File.join(File.dirname(toolchain.lean), "lake"), "serve", "--", *args]
                 else
-                  [@toolchain.lean, "--server", *args]
+                  [toolchain.lean, "--server", *args]
                 end
       @process = Internal::ChildProcess.new(command, chdir: @root, logger: @logger)
       Server.register(self)
@@ -71,17 +69,30 @@ module RbLean
     end
 
     def elaborate(source, timeout: nil)
-      ensure_open!
-      doc = @scratch_pool.pop
-      begin
-        doc.update(source).elaborate(timeout:)
-      rescue TimeoutError
-        # Not reused: the timed-out worker may still be elaborating.
-        doc.close
-        doc = new_scratch_document
-        raise
-      ensure
-        @scratch_pool.push(doc) if doc
+      seconds = timeout || @timeout
+      deadline = Internal::Deadline.after(seconds)
+      # Not interruptible between taking and returning the document: a lost or closed one would starve the pool.
+      Thread.handle_interrupt(Object => :never) do
+        doc = Thread.handle_interrupt(Object => :on_blocking) { @scratch_pool.pop(timeout: deadline.remaining) }
+        raise TimeoutError.new("elaborate", seconds) unless doc
+
+        reusable = false
+        begin
+          result = Thread.handle_interrupt(Object => :immediate) do
+            ensure_open!
+            doc.elaborate(source, deadline)
+          end
+          reusable = true
+          result
+        rescue TimeoutError
+          raise TimeoutError.new("elaborate", seconds)
+        rescue Error
+          reusable = true
+          raise
+        ensure
+          # Not reused after a timeout or an interrupt: Lean may still be elaborating the old text.
+          @scratch_pool.push(reusable ? doc : replace_scratch_document(doc))
+        end
       end
     end
 
@@ -93,8 +104,9 @@ module RbLean
       end
       if Process.pid == @pid
         begin
-          @protocol.request("shutdown", nil, timeout: 5) unless @protocol.failed?
-          @protocol.notify("exit", nil) unless @protocol.failed?
+          deadline = Internal::Deadline.after(5)
+          @protocol.request("shutdown", nil, timeout: deadline.remaining) unless @protocol.failed?
+          @protocol.notify("exit", nil, timeout: deadline.remaining) unless @protocol.failed?
         rescue Error, IOError, SystemCallError
           nil
         end
@@ -115,13 +127,12 @@ module RbLean
                           "clientInfo" => { "name" => "rblean", "version" => RbLean::VERSION },
                           "capabilities" => {
                             "textDocument" => {
-                              "hover" => { "contentFormat" => %w[markdown plaintext] },
                               "publishDiagnostics" => { "versionSupport" => true }
                             }
                           },
                           "initializationOptions" => { "hasWidgets" => false }
                         }, timeout: @timeout)
-      @protocol.notify("initialized", {})
+      @protocol.notify("initialized", {}, timeout: @timeout)
     end
 
     def ensure_open!
@@ -134,11 +145,15 @@ module RbLean
 
     def new_scratch_document
       n = @lock.synchronize { @scratch_seq += 1 }
-      name = "RbLeanScratch_#{Process.pid}_#{n}.lean"
-      uri = uri_for(name)
-      doc = Document.new(self, name, uri, "", scratch: true)
+      uri = uri_for("RbLeanScratch_#{Process.pid}_#{n}.lean")
+      doc = Document.new(self, uri)
       @lock.synchronize { @documents[uri] = doc }
       doc
+    end
+
+    def replace_scratch_document(doc)
+      doc.close
+      new_scratch_document
     end
 
     def forget(doc)

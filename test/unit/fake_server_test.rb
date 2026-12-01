@@ -64,6 +64,53 @@ class FakeServerTest < Minitest::Test
     end
   end
 
+  def test_timeout_applies_while_the_server_is_not_reading
+    open_fake("deaf") do |s|
+      call = Thread.new { s.elaborate("x" * 1_000_000, timeout: 0.3) }
+      call.report_on_exception = false
+      err = assert_raises(RbLean::TimeoutError) { call.join(1.5)&.value or flunk("elaborate outlived its timeout") }
+      assert_equal "elaborate", err.method_name
+      assert_in_delta 0.3, err.seconds
+    ensure
+      call&.kill
+    end
+  end
+
+  def test_timeout_covers_waiting_for_a_scratch_document
+    open_fake("slow") do |s|
+      busy = Thread.new { s.elaborate("x", timeout: 3) }
+      busy.report_on_exception = false
+      sleep 0.2
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      err = assert_raises(RbLean::TimeoutError) { s.elaborate("y", timeout: 0.3) }
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 1.0
+      assert_equal "elaborate", err.method_name
+      assert_in_delta 0.3, err.seconds
+    ensure
+      begin
+        busy&.join
+      rescue RbLean::TimeoutError
+        nil
+      end
+    end
+  end
+
+  def test_interrupt_while_elaborating_replaces_the_scratch_document
+    interrupted = Class.new(StandardError)
+    open_fake("slow") do |s|
+      pool = s.instance_variable_get(:@scratch_pool)
+      first = pool.pop.tap { |d| pool.push(d) }
+      call = Thread.new { s.elaborate("x", timeout: 5) }
+      call.report_on_exception = false
+      sleep 0.2
+      call.raise(interrupted)
+      assert_raises(interrupted) { call.join }
+      assert_equal 1, pool.size
+      refute_equal first.uri, pool.pop.tap { |d| pool.push(d) }.uri
+      assert_raises(RbLean::TimeoutError) { s.elaborate("y", timeout: 0.2) }
+    end
+  end
+
   def test_closed_server
     s = with_fake_lean { RbLean.open }
     s.elaborate("x")

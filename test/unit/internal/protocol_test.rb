@@ -87,6 +87,14 @@ class ProtocolTest < Minitest::Test
     call&.kill
   end
 
+  def test_notify_timeout_applies_while_the_server_is_not_reading
+    call = Thread.new { @protocol.notify("big", { "text" => "x" * 1_000_000 }, timeout: 0.2) }
+    err = assert_raises(RbLean::TimeoutError) { call.join(3)&.value or flunk("notify outlived its timeout") }
+    assert_equal "big", err.method_name
+  ensure
+    call&.kill
+  end
+
   def test_keeps_reading_while_a_write_is_blocked
     call = Thread.new { @protocol.request("big", { "text" => "x" * 1_000_000 }) }
     assert IO.select([@server_in], nil, nil, 2)

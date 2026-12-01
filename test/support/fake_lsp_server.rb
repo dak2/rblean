@@ -28,13 +28,6 @@ publish = lambda do |uri|
   params = { "uri" => uri, "diagnostics" => diagnostics }
   params["version"] = doc[:version] unless MODE == "noversion"
   transport.write({ "jsonrpc" => "2.0", "method" => "textDocument/publishDiagnostics", "params" => params })
-  if MODE == "stale" && doc[:version] > 1
-    stale = { "uri" => uri, "version" => doc[:version] - 1,
-              "diagnostics" => [{ "range" => { "start" => { "line" => 0, "character" => 0 },
-                                               "end" => { "line" => 0, "character" => 1 } },
-                                  "severity" => 1, "message" => "stale" }] }
-    transport.write({ "jsonrpc" => "2.0", "method" => "textDocument/publishDiagnostics", "params" => stale })
-  end
 end
 
 while (msg = transport.read)
@@ -59,7 +52,7 @@ while (msg = transport.read)
     transport.write({ "jsonrpc" => "2.0", "id" => id,
                       "result" => { "capabilities" => {}, "serverInfo" => { "name" => "fake", "version" => "0.3.0" } } })
   when "initialized"
-    nil
+    sleep 2 if MODE == "deaf"
   when "textDocument/didOpen"
     if MODE == "crash"
       warn "boom: fake server crashed"
@@ -90,15 +83,6 @@ while (msg = transport.read)
     if pending_waits.delete(cid)
       transport.write({ "jsonrpc" => "2.0", "id" => cid, "error" => { "code" => -32_800, "message" => "cancelled" } })
     end
-  when "$/lean/plainGoal"
-    pos = params["position"]
-    transport.write({ "jsonrpc" => "2.0", "id" => id,
-                      "result" => { "goals" => ["x : Nat\n⊢ #{pos["line"]}:#{pos["character"]}"], "rendered" => "" } })
-  when "textDocument/hover"
-    pos = params["position"]
-    transport.write({ "jsonrpc" => "2.0", "id" => id,
-                      "result" => { "contents" => { "kind" => "markdown", "value" => "at #{pos["line"]}:#{pos["character"]}" },
-                                    "range" => { "start" => pos, "end" => { "line" => pos["line"], "character" => pos["character"] + 1 } } } })
   when "shutdown"
     transport.write({ "jsonrpc" => "2.0", "id" => id, "result" => nil })
   when "exit"
