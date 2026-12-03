@@ -101,6 +101,20 @@ Every error is a subclass of `RbLean::Error`. Mistakes in the Lean code are not 
 | `ClosedError` | A call after `close` |
 | `CheckerUnavailable` | `lake check` cannot run (no bwrap, no `lake-manifest.json`, Lean too old, ...) |
 
+## CLI
+
+```
+rblean check                       verify with lake check that the proofs are really correct
+rblean goals FILE:LINE:COL         print the goals at a position
+rblean version                     print the rblean and Lean versions
+
+Options:
+  -d, --dir DIR         root of the Lake project, default . (same name as lake's option)
+      --json            with goals, print JSON (same name as lean's option)
+```
+
+Exit status: 0 success; 1 `check` failed, or the file given to `goals` has errors; 2 usage error; 3 toolchain not found, server crashed, or `lake check` could not run.
+
 ## Development
 
 ```sh
