@@ -7,6 +7,8 @@ MODE = ENV.fetch("FAKE_LSP_MODE", "normal")
 $stdout.sync = true
 transport = RbLean::Internal::Transport.new($stdin, $stdout)
 docs = {}
+# Each didOpen, didChange and didClose, for tests that check what was sent.
+sent = []
 pending_waits = {}
 got_response = false
 
@@ -60,6 +62,7 @@ while (msg = transport.read)
     end
     td = params["textDocument"]
     docs[td["uri"]] = { text: td["text"], version: td["version"] }
+    sent << { "method" => method, "uri" => td["uri"], "version" => td["version"] }
     if MODE == "server_request"
       transport.write({ "jsonrpc" => "2.0", "id" => "s1", "method" => "client/registerCapability",
                         "params" => { "registrations" => [] } })
@@ -67,8 +70,12 @@ while (msg = transport.read)
   when "textDocument/didChange"
     td = params["textDocument"]
     docs[td["uri"]] = { text: params["contentChanges"].last["text"], version: td["version"] }
+    sent << { "method" => method, "uri" => td["uri"], "version" => td["version"] }
   when "textDocument/didClose"
     docs.delete(params["textDocument"]["uri"])
+    sent << { "method" => method, "uri" => params["textDocument"]["uri"] }
+  when "$/fake/sent"
+    transport.write({ "jsonrpc" => "2.0", "id" => id, "result" => sent.select { |n| n["uri"] == params["uri"] } })
   when "textDocument/waitForDiagnostics"
     if MODE == "slow"
       pending_waits[id] = true
@@ -83,6 +90,12 @@ while (msg = transport.read)
     if pending_waits.delete(cid)
       transport.write({ "jsonrpc" => "2.0", "id" => cid, "error" => { "code" => -32_800, "message" => "cancelled" } })
     end
+  when "$/lean/plainGoal"
+    pos = params["position"]
+    line = docs.dig(params.dig("textDocument", "uri"), :text).to_s.split("\n")[pos["line"]].to_s
+    goals = line.include?("done") ? [] : ["x : Nat\n⊢ #{pos["line"]}:#{pos["character"]}"]
+    result = pos["character"].zero? ? nil : { "goals" => goals, "rendered" => "" }
+    transport.write({ "jsonrpc" => "2.0", "id" => id, "result" => result })
   when "shutdown"
     transport.write({ "jsonrpc" => "2.0", "id" => id, "result" => nil })
   when "exit"
