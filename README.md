@@ -43,6 +43,9 @@ RbLean.open do |lean|
   end
   found                                  # => "simp"
 end
+
+# Elaborate once, without a server
+RbLean.elaborate("#eval 6 * 7").infos.map(&:text)  # => ["42"]
 ```
 
 To import the modules of a Lake project, pass `project:` (run `lake build` there first).
@@ -59,6 +62,8 @@ end
 | --- | --- | --- |
 | `RbLean.open(project: nil, strict: false, timeout: 60, scratch: 1, logger: nil) { \|server\| }` | the block's value | Starts a server and always closes it after the block |
 | `RbLean.open(...)` (no block) | `RbLean::Server` | The caller closes it |
+| `RbLean.elaborate(source, project: nil, strict: false, timeout: nil)` | `RbLean::Result` | One-shot elaboration with `lean --json` |
+| `RbLean.elaborate_file(path, ...)` | `RbLean::Result` | One-shot elaboration of a file |
 | `RbLean.toolchain` | `RbLean::Toolchain` | The lean in use |
 
 - `strict: true` passes `-DwarningAsError=true` to Lean, so Lean itself reports warnings (including `sorry`) as errors.

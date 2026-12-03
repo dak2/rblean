@@ -13,6 +13,7 @@ require_relative "rblean/internal/deadline"
 require_relative "rblean/toolchain"
 require_relative "rblean/document"
 require_relative "rblean/server"
+require_relative "rblean/batch"
 
 module RbLean
   module_function
@@ -26,6 +27,14 @@ module RbLean
     ensure
       server.close
     end
+  end
+
+  def elaborate(source, project: nil, strict: false, timeout: nil)
+    Batch.elaborate(source, project:, strict:, timeout:)
+  end
+
+  def elaborate_file(path, project: nil, strict: false, timeout: nil)
+    Batch.elaborate_file(path, project:, strict:, timeout:)
   end
 
   def toolchain
