@@ -25,15 +25,15 @@ module RbLean
     end
 
     def goals(source, line:, column:, timeout: nil)
-      raise ArgumentError, "line must be at least 1" if line < 1
-      raise ArgumentError, "column must be at least 0" if column.negative?
-
-      elaborated("goals", source, timeout) do |text, deadline|
-        position = Internal::Positions.to_lsp(Internal::Positions.lines(text), line, column)
-        result = @server.protocol.request("$/lean/plainGoal", { "textDocument" => { "uri" => uri }, "position" => position },
-                                          timeout: deadline.remaining)
+      at("$/lean/plainGoal", "goals", source, line, column, timeout) do |result|
         # Not [] for null: null means no tactic at the position, while [] means every goal is closed.
         result && result.fetch("goals").map { |g| Goal.new(text: g) }
+      end
+    end
+
+    def term_goal(source, line:, column:, timeout: nil)
+      at("$/lean/plainTermGoal", "term_goal", source, line, column, timeout) do |result|
+        result && Goal.new(text: result.fetch("goal"))
       end
     end
 
@@ -85,6 +85,17 @@ module RbLean
       end
     rescue TimeoutError
       raise TimeoutError.new(name, seconds)
+    end
+
+    def at(method, name, source, line, column, timeout)
+      raise ArgumentError, "line must be at least 1" if line < 1
+      raise ArgumentError, "column must be at least 0" if column.negative?
+
+      elaborated(name, source, timeout) do |text, deadline|
+        position = Internal::Positions.to_lsp(Internal::Positions.lines(text), line, column)
+        yield @server.protocol.request(method, { "textDocument" => { "uri" => uri }, "position" => position },
+                                       timeout: deadline.remaining)
+      end
     end
 
     def locked(deadline)
