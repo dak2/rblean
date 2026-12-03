@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 require_relative "../test_helper"
-require_relative "../support/real_lean"
-require_relative "../support/fake_lean"
 
 class LeanIntegrationTest < Minitest::Test
   include RbLeanTestHelper
@@ -14,11 +12,11 @@ class LeanIntegrationTest < Minitest::Test
   LEAN
 
   def setup
-    skip "lean not found" unless RealLean.available?
+    skip "lean not found" unless lean_available?
   end
 
   def teardown
-    assert_no_leftover_processes if RealLean.available?
+    assert_no_leftover_processes if lean_available?
   end
 
   # Not a shared server: each test must leave no process behind.
