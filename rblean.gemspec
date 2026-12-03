@@ -15,6 +15,8 @@ Gem::Specification.new do |spec|
   spec.metadata["rubygems_mfa_required"] = "true"
 
   spec.files = Dir["lib/**/*.rb", "exe/*", "README.md", "LICENSE.txt"]
+  spec.bindir = "exe"
+  spec.executables = ["rblean"]
   spec.require_paths = ["lib"]
   spec.add_dependency "logger"
 end
