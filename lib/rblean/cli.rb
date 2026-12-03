@@ -16,6 +16,7 @@ module RbLean
       Usage:
         rblean check                       verify with lake check that the proofs are really correct
         rblean goals FILE:LINE:COL         print the goals at a position
+        rblean axioms FILE NAME            print the axioms NAME depends on (#print axioms)
         rblean version                     print the rblean and Lean versions
 
       Options:
@@ -43,6 +44,7 @@ module RbLean
       case command
       when "check" then run_check(args)
       when "goals" then run_goals(args)
+      when "axioms" then run_axioms(args)
       when "version" then run_version(args)
       when nil then usage_error("no command")
       else usage_error("unknown command: #{command}")
@@ -101,6 +103,21 @@ module RbLean
         end
         result.success? ? EXIT_OK : EXIT_FAILED
       end
+    end
+
+    def run_axioms(args)
+      raise UsageError, "axioms takes FILE NAME" unless args.size == 2
+
+      file, name = args
+      raise UsageError, "no such file: #{file}" unless File.file?(file)
+
+      axioms = RbLean.open(project: @options[:dir]) do |lean|
+        lean.axioms(name, File.read(file, encoding: Encoding::UTF_8))
+      rescue ArgumentError => e
+        raise UsageError, e.message
+      end
+      @out.puts(axioms.empty? ? "no axioms" : axioms)
+      EXIT_OK
     end
 
     def parse_location(arg)

@@ -110,6 +110,7 @@ Every error is a subclass of `RbLean::Error`. Mistakes in the Lean code are not 
 ```
 rblean check                       verify with lake check that the proofs are really correct
 rblean goals FILE:LINE:COL         print the goals at a position
+rblean axioms FILE NAME            print the axioms NAME depends on (#print axioms)
 rblean version                     print the rblean and Lean versions
 
 Options:
