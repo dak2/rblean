@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative "../test_helper"
-require_relative "../support/fake_lean"
 require_relative "../support/lake_project"
 
 class BatchIntegrationTest < Minitest::Test
@@ -16,11 +15,11 @@ class BatchIntegrationTest < Minitest::Test
   MATH = "example (𝕜 : Type) (x : 𝕜) : x = x := by exact foo\n"
 
   def setup
-    skip "lean not found" unless RealLean.available?
+    skip "lean not found" unless lean_available?
   end
 
   def teardown
-    assert_no_leftover_processes if RealLean.available?
+    assert_no_leftover_processes if lean_available?
   end
 
   # Not a shared server: each test must leave no process behind.
