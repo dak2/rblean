@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative "../test_helper"
-require_relative "../support/real_lean"
 require_relative "../support/fake_lean"
 require "rblean/cli"
 require "stringio"
@@ -57,7 +56,7 @@ class CLITest < Minitest::Test
   end
 
   def test_goals_with_real_lean
-    skip "lean not found" unless RealLean.available?
+    skip "lean not found" unless lean_available?
 
     Dir.mktmpdir do |d|
       file = File.join(d, "T.lean")
@@ -70,7 +69,7 @@ class CLITest < Minitest::Test
   end
 
   def test_axioms_with_real_lean
-    skip "lean not found" unless RealLean.available?
+    skip "lean not found" unless lean_available?
 
     Dir.mktmpdir do |d|
       file = File.join(d, "T.lean")
@@ -88,7 +87,7 @@ class CLITest < Minitest::Test
   end
 
   def test_version
-    skip "lean not found" unless RealLean.available?
+    skip "lean not found" unless lean_available?
 
     code, out, = run_cli("version")
     assert_equal 0, code
