@@ -1,0 +1,7 @@
+module RbLean
+  module Batch
+    def self?.elaborate: (String source, project: String?, strict: bool, timeout: Numeric?) -> Result
+    def self?.elaborate_file: (String path, project: String?, strict: bool, timeout: Numeric?) -> Result
+    def self.parse: (String stdout) -> Array[Message]
+  end
+end

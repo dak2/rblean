@@ -93,6 +93,19 @@ module RbLean
       end
     end
 
+    def axioms(name, source, timeout: nil)
+      text = "#{source}\n"
+      # Not plain #print axioms: open namespaces shorten the names it prints (`open Classical` gives `choice`).
+      result = elaborate("#{text}set_option pp.fullNames true in #print axioms #{name}\n", timeout:)
+      printed = result.messages.select { |m| m.line == text.count("\n") + 1 }
+      error = printed.find(&:error?)
+      raise ArgumentError, error.text if error
+      # Not merged: under `open`, a name can resolve to several constants and Lean prints each.
+      raise ArgumentError, "#print axioms #{name} gave #{printed.size} results" unless printed.size == 1
+
+      printed.first.text[/: \[(.*)\]\z/m, 1].to_s.split(/,\s+/)
+    end
+
     def document(name)
       ensure_open!
       uri = uri_for(name.to_s)

@@ -1,0 +1,27 @@
+module RbLean
+  type severity = :error | :warning | :information | :hint
+
+  class Position < Data
+    attr_reader line: Integer
+    attr_reader column: Integer
+    def initialize: (line: Integer, column: Integer) -> void
+  end
+
+  class Span < Data
+    attr_reader start: Position
+    attr_reader stop: Position
+    def initialize: (start: Position, stop: Position) -> void
+  end
+
+  class Message < Data
+    attr_reader severity: severity
+    attr_reader text: String
+    attr_reader span: Span
+    def initialize: (severity: severity, text: String, span: Span) -> void
+    def line: () -> Integer
+    def column: () -> Integer
+    def error?: () -> bool
+    def warning?: () -> bool
+    def info?: () -> bool
+  end
+end

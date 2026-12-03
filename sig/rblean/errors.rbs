@@ -1,0 +1,34 @@
+module RbLean
+  class Error < StandardError
+  end
+
+  class ToolchainNotFound < Error
+    INSTALL_HINT: String
+    attr_reader searched: Array[String]
+    def initialize: (?String? message, ?searched: Array[String]) -> void
+  end
+
+  class TimeoutError < Error
+    attr_reader method_name: String
+    attr_reader seconds: Numeric?
+    def initialize: (String method_name, Numeric? seconds) -> void
+  end
+
+  class ServerError < Error
+    attr_reader code: Integer?
+    def initialize: (Integer? code, String message) -> void
+  end
+
+  class ServerCrashed < Error
+    attr_reader status: Process::Status?
+    attr_reader stderr: String
+    attr_reader reason: String?
+    def initialize: (Process::Status? status, String stderr, ?reason: String?) -> void
+  end
+
+  class ClosedError < Error
+  end
+
+  class CheckerUnavailable < Error
+  end
+end

@@ -28,6 +28,10 @@ RbLean.open do |lean|
   LEAN
   r.success?                    # => true (Lean reported no error)
 
+  # Axioms a theorem depends on (#print axioms)
+  lean.axioms("em", "theorem em (p : Prop) : p ∨ ¬p := Classical.em p")
+  # => ["propext", "Classical.choice", "Quot.sound"]
+
   r = lean.elaborate("example : 1 = 2 := by decide")
   e = r.errors.first
   [e.line, e.column]            # => [1, 22]
@@ -120,6 +124,7 @@ Exit status: 0 success; 1 `check` failed, or the file given to `goals` has error
 ```sh
 bundle install
 bundle exec rake test                       # unit + integration tests (integration tests skip without Lean)
+bundle exec steep check                     # type check
 ```
 
 ## License

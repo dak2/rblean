@@ -1,0 +1,13 @@
+module RbLean
+  module Internal
+    class ChildProcess
+      STDERR_TAIL: Integer
+      attr_reader stdin: IO
+      attr_reader stdout: IO
+      def initialize: (Array[String] command, chdir: String, ?logger: untyped) -> void
+      def stderr_tail: () -> String
+      def status: (timeout: Numeric) -> Process::Status?
+      def terminate: (grace: Numeric, term_grace: Numeric) -> void
+    end
+  end
+end

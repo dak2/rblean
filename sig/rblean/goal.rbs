@@ -1,0 +1,6 @@
+module RbLean
+  class Goal < Data
+    attr_reader text: String
+    def initialize: (text: String) -> void
+  end
+end
