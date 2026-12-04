@@ -9,17 +9,18 @@
 
 Drive Lean from Ruby. RbLean talks LSP to the language server that ships with Lean (`lean --server`, or `lake serve` in a Lake project) and returns messages, tactic goals and type information as Ruby objects.
 
+## Requirements
+
+- Lean, installed with [elan](https://github.com/leanprover/elan). RbLean does not bundle it; elan picks the version each project's `lean-toolchain` asks for. RbLean looks for `lean` on `PATH`, then in `~/.elan/bin`.
 - No extra Lean packages: it uses the server Lean already has, so it follows your project's toolchain.
-- Runtime dependencies: the Ruby standard library, plus `logger`, which ships with Ruby but is a bundled gem since Ruby 4.0.
-- Ruby 4.0 or later. Only tested on Linux so far; macOS has not been verified. `check` needs Linux, because `lake check` does.
+- Ruby 4.0 or later. Runtime dependencies: the Ruby standard library, plus `logger`, which ships with Ruby but is a bundled gem since Ruby 4.0.
+- Only tested on Linux so far; macOS has not been verified. `check` needs Linux, because `lake check` does.
 
 ## Installation
 
 ```sh
 gem install rblean
 ```
-
-RbLean does not bundle Lean. Install it with [elan](https://github.com/leanprover/elan), which also picks the version each project's `lean-toolchain` asks for. RbLean looks for `lean` on `PATH`, then in `~/.elan/bin`.
 
 ## Usage
 
