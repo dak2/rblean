@@ -43,6 +43,15 @@ class EvalIntegrationTest < Minitest::Test
     end
   end
 
+  def test_panic
+    RbLean.open(timeout: 60) do |l|
+      err = assert_raises(ArgumentError) { l.eval('(panic! "𝕜" : Nat)', "") }
+      assert_includes err.message, "𝕜"
+      err = assert_raises(ArgumentError) { l.eval('(panic! "𝕜" : Nat)', "set_option stderrAsMessages false") }
+      assert_includes err.message, "𝕜"
+    end
+  end
+
   def test_term_without_to_json
     RbLean.open(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.eval("fun x : Nat => x", "") }
