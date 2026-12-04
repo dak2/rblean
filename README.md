@@ -3,7 +3,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-    <img src="assets/logo.svg" alt="RBLean" width="160">
+    <img src="assets/logo.svg" alt="RbLean" width="160">
   </picture>
 </p>
 
