@@ -4,7 +4,7 @@ Drive Lean from Ruby. rblean talks LSP to the language server that ships with Le
 
 - No extra Lean packages: it uses the server Lean already has, so it follows your project's toolchain.
 - Runtime dependencies: the Ruby standard library, plus `logger`, which ships with Ruby but is a bundled gem since Ruby 4.0.
-- Ruby 4.0 or later. Only tested on Linux so far; macOS has not been verified. `check` needs Linux, because `lake check` does.
+- Ruby 4.0 or later, on Linux or macOS. `check` needs Linux, because `lake check` does.
 
 ## Installation
 
