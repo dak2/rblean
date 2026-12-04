@@ -1,4 +1,4 @@
-# rblean
+# RbLean
 
 <p align="center">
   <picture>
@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-Drive Lean from Ruby. rblean talks LSP to the language server that ships with Lean (`lean --server`, or `lake serve` in a Lake project) and returns messages, tactic goals and type information as Ruby objects.
+Drive Lean from Ruby. RbLean talks LSP to the language server that ships with Lean (`lean --server`, or `lake serve` in a Lake project) and returns messages, tactic goals and type information as Ruby objects.
 
 - No extra Lean packages: it uses the server Lean already has, so it follows your project's toolchain.
 - Runtime dependencies: the Ruby standard library, plus `logger`, which ships with Ruby but is a bundled gem since Ruby 4.0.
@@ -19,7 +19,7 @@ Drive Lean from Ruby. rblean talks LSP to the language server that ships with Le
 gem install rblean
 ```
 
-rblean does not bundle Lean. Install it with [elan](https://github.com/leanprover/elan), which also picks the version each project's `lean-toolchain` asks for. rblean looks for `lean` on `PATH`, then in `~/.elan/bin`.
+RbLean does not bundle Lean. Install it with [elan](https://github.com/leanprover/elan), which also picks the version each project's `lean-toolchain` asks for. RbLean looks for `lean` on `PATH`, then in `~/.elan/bin`.
 
 ## Usage
 
@@ -103,7 +103,7 @@ end
 ### Positions
 
 Lines are 1-based; columns are 0-based and counted in characters (code points). This matches the `line:col` Lean prints in its errors and the indices of Ruby's `String#[]`.
-rblean converts to and from LSP's UTF-16 columns internally.
+RbLean converts to and from LSP's UTF-16 columns internally.
 
 ### `success?` and `check`
 
