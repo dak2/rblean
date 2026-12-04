@@ -111,12 +111,18 @@ module RbLean
       # Not left to the caller: Lean.toJson is outside Init, so a bare term would not elaborate.
       text = "import Lean.Data.Json\n#{source}\n"
       # Not plain #eval of the Json: it pretty-prints and wraps long values.
-      result = elaborate("#{text}#eval IO.println (Lean.toJson (#{term})).compress\n", timeout:)
+      # Not left to the source: with stderrAsMessages off, a panic's report would not reach the message.
+      command = "set_option stderrAsMessages true in #eval IO.println (Lean.toJson (#{term})).compress"
+      result = elaborate("#{text}#{command}\n", timeout:)
       printed = result.messages.select { |m| m.line >= text.count("\n") + 1 }
       error = printed.find(&:error?)
       raise ArgumentError, error.text if error
 
-      JSON.parse(printed.find(&:info?).text)
+      output = printed.find(&:info?).text
+      # Not parsed unless it is only the JSON line: #eval puts stderr, such as a panic's report, in the same message.
+      raise ArgumentError, output unless output.count("\n") == 1
+
+      JSON.parse(output)
     end
 
     def document(name)
