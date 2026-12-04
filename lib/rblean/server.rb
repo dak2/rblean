@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require "uri"
 require "logger"
 
@@ -104,6 +105,18 @@ module RbLean
       raise ArgumentError, "#print axioms #{name} gave #{printed.size} results" unless printed.size == 1
 
       printed.first.text[/: \[(.*)\]\z/m, 1].to_s.split(/,\s+/)
+    end
+
+    def eval(term, source, timeout: nil)
+      # Not left to the caller: Lean.toJson is outside Init, so a bare term would not elaborate.
+      text = "import Lean.Data.Json\n#{source}\n"
+      # Not plain #eval of the Json: it pretty-prints and wraps long values.
+      result = elaborate("#{text}#eval IO.println (Lean.toJson (#{term})).compress\n", timeout:)
+      printed = result.messages.select { |m| m.line >= text.count("\n") + 1 }
+      error = printed.find(&:error?)
+      raise ArgumentError, error.text if error
+
+      JSON.parse(printed.find(&:info?).text)
     end
 
     def document(name)
