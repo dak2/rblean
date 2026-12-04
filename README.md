@@ -85,47 +85,6 @@ RbLean.open(project: "path/to/lake-project") do |lean|
 end
 ```
 
-### Entry points
-
-| Method | Returns | Description |
-| --- | --- | --- |
-| `RbLean.open(project: nil, strict: false, timeout: 60, scratch: 1, logger: nil) { \|server\| }` | the block's value | Starts a server and always closes it after the block |
-| `RbLean.open(...)` (no block) | `RbLean::Server` | The caller closes it |
-| `RbLean.elaborate(source, project: nil, strict: false, timeout: nil)` | `RbLean::Result` | One-shot elaboration with `lean --json` |
-| `RbLean.elaborate_file(path, ...)` | `RbLean::Result` | One-shot elaboration of a file |
-| `RbLean.check(project:, paranoid: false)` | `RbLean::CheckReport` | Runs `lake check`; `success?` and `output` |
-| `RbLean.toolchain` | `RbLean::Toolchain` | The lean in use |
-
-- `strict: true` passes `-DwarningAsError=true` to Lean, so Lean itself reports warnings (including `sorry`) as errors.
-- `scratch:` is the number of scratch documents used by unnamed `elaborate` calls, i.e. how many of them can run at once.
-- `logger:` takes a `Logger`-compatible object, which receives Lean's log messages and stderr. With `RBLEAN_DEBUG=1`, every JSON-RPC message sent and received is logged at debug level too.
-
-### Positions
-
-Lines are 1-based; columns are 0-based and counted in characters (code points). This matches the `line:col` Lean prints in its errors and the indices of Ruby's `String#[]`.
-RbLean converts to and from LSP's UTF-16 columns internally.
-
-### `success?` and `check`
-
-`Result#success?` means "Lean reported no error" (exit status 0 of `lean`). A `sorry` is a warning, so it can be `true` for an incomplete proof. Leave the question of whether a proof is really correct to `RbLean.check` (`lake check`): rblean never judges proofs itself.
-
-### Threads
-
-One `Server` can be used from several threads. Different documents are elaborated in parallel; operations on the same document run one at a time. Using a parent's `Server` from a forked child raises `RbLean::ClosedError`.
-
-### Errors
-
-Every error is a subclass of `RbLean::Error`. Mistakes in the Lean code are not raised: they come back as messages of a `Result`.
-
-| Error | When |
-| --- | --- |
-| `ToolchainNotFound` | lean cannot be found |
-| `TimeoutError` | `timeout:` passed (the request has been cancelled) |
-| `ServerError` | The server answered with an LSP error |
-| `ServerCrashed` | The Lean process exited (with its exit status and the tail of stderr) |
-| `ClosedError` | A call after `close` |
-| `CheckerUnavailable` | `lake check` cannot run (no bwrap, no `lake-manifest.json`, Lean too old, ...) |
-
 ## CLI
 
 ```
