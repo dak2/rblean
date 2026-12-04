@@ -101,6 +101,10 @@ Options:
 
 Exit status: 0 success; 1 `check` failed, or the file given to `goals` has errors; 2 usage error; 3 toolchain not found, server crashed, or `lake check` could not run.
 
+## Design
+
+See [docs/design.md](docs/design.md) for the principles and non-goals.
+
 ## Development
 
 ```sh
