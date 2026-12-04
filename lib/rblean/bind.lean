@@ -1,0 +1,67 @@
+namespace RbLeanBind
+open Lean Meta Elab
+
+def isCore (n : Name) : MetaM Bool := do
+  let env ← getEnv
+  let some idx := env.getModuleIdxFor? n | return false
+  return [`Init, `Std, `Lean, `Lake].contains env.header.moduleNames[idx.toNat]!.getRoot
+
+partial def tree (e : Expr) : StateRefT (Array Name) MetaM Json := do
+  let e := (← instantiateMVars e).cleanupAnnotations
+  let .const n _ := e.getAppFn | throwError "{e} cannot be passed as JSON"
+  let args ← e.getAppArgs.mapM tree
+  if args.isEmpty && (← isInductive n) && !(← isCore n) && !(← get).contains n then
+    modify (·.push n)
+  return Json.mkObj [("const", toString n), ("args", Json.arr args)]
+
+def describe (n : Name) : StateRefT (Array Name) MetaM Json := do
+  let env ← getEnv
+  let ind ← getConstInfoInduct n
+  unless ind.numParams == 0 && ind.numIndices == 0 && ind.levelParams.isEmpty do
+    throwError "{n} has parameters"
+  if isStructure env n then
+    -- Not the constructor's fields: the derived ToJson flattens parent structures like this.
+    withLocalDeclD `s (mkConst n) fun s => do
+      let fields ← (getStructureFieldsFlattened env n (includeSubobjectFields := false)).mapM fun f => do
+        return Json.mkObj [("name", f.getString!), ("type", ← tree (← inferType (← mkProjection s f)))]
+      return Json.mkObj [("fields", Json.arr fields)]
+  else
+    let ctors ← ind.ctors.toArray.mapM fun c => do
+      forallTelescopeReducing (← getConstInfoCtor c).type fun xs _ => do
+        let fields ← xs.mapM fun x => do
+          let d ← x.fvarId!.getDecl
+          let name := if d.userName.hasMacroScopes then Json.null else d.userName.getString!
+          return Json.mkObj [("name", name), ("type", ← tree d.type)]
+        return Json.mkObj [("name", c.eraseMacroScopes.getString!), ("fields", Json.arr fields)]
+    return Json.mkObj [("ctors", Json.arr ctors)]
+
+def signature (e : Expr) : StateRefT (Array Name) MetaM (List (String × Json)) := do
+  if let .const n _ := e then
+    if ← isInductive n then
+      if ← isCore n then throwError "{n} is a Lean core type"
+      modify (·.push n)
+      return [("type", toString n)]
+  let type ← instantiateMVars (← inferType e)
+  if type.hasExprMVar then throwError "{e} is polymorphic"
+  forallTelescopeReducing type fun xs r => do
+    let params ← xs.mapM fun x => do
+      unless (← x.fvarId!.getBinderInfo).isExplicit do throwError "{e} has a non-explicit argument"
+      tree (← inferType x)
+    return [("params", Json.arr params), ("result", ← tree r)]
+
+partial def describeFrom (named? : Option Name) (i : Nat) (acc : List (String × Json)) :
+    StateRefT (Array Name) MetaM (List (String × Json)) := do
+  let some n := (← get)[i]? | return acc
+  -- Not fatal for a type only reached through a field or an argument: its JSON then passes as is.
+  let acc ← try pure (acc ++ [(toString n, ← describe n)])
+    catch ex => if named? == some n then throw ex else pure acc
+  describeFrom named? (i + 1) acc
+
+def run (name : Name) : Term.TermElabM Json := do
+  let e ← Term.withoutErrToSorry <| Term.elabTerm (mkIdent name) none
+  Term.synthesizeSyntheticMVarsNoPostponing
+  let e ← instantiateMVars e
+  let (fields, types) ← (do return (← signature e, ← describeFrom (if e.isConst then some e.constName! else none) 0 [])).run' #[]
+  return Json.mkObj (fields ++ [("types", Json.mkObj types)])
+
+end RbLeanBind

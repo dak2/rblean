@@ -13,6 +13,24 @@ class BindIntegrationTest < Minitest::Test
     assert_no_leftover_processes if lean_available?
   end
 
+  TYPES = <<~LEAN
+    namespace 𝕜
+    inductive Kind where | cls | mod
+    structure Base where
+      id : Nat
+    structure Named extends Base where
+      label? : Option String
+      kind : Kind
+    inductive Ty where
+      | top
+      | name (n : String) (k : Kind)
+      | proc : List Ty → Option Named → Ty
+    def flip : Ty → Ty
+      | .proc ps (some n) => .proc ps.reverse (some { n with label? := some "𝓝" })
+      | t => t
+    end 𝕜
+  LEAN
+
   def test_function
     source = <<~LEAN
       def 𝕜 (s : String) (n : Nat) : List String := List.replicate n s
@@ -20,6 +38,80 @@ class BindIntegrationTest < Minitest::Test
     RbLean.open(timeout: 60) do |l|
       assert_equal 6, l.bind("Nat.gcd", "").(12, 18)
       assert_equal ["𝓝\"\\\n", "𝓝\"\\\n"], l.bind("𝕜", source).("𝓝\"\\\n", 2)
+    end
+  end
+
+  def test_types
+    RbLean.open(timeout: 60) do |l|
+      ty = l.bind("𝕜.Ty", TYPES)
+      kind = l.bind("𝕜.Kind", TYPES)
+      named = l.bind("𝕜.Named", TYPES)
+      flip = l.bind("𝕜.flip", TYPES)
+      a = ty::Name.new(n: "a", k: kind::Cls.new)
+      t = ty::Proc.new([a, ty::Top.new], named.new(id: 1, label: nil, kind: kind::Mod.new))
+      expected = ty::Proc.new([ty::Top.new, a], named.new(id: 1, label: "𝓝", kind: kind::Mod.new))
+      assert_equal expected, flip.(t)
+      assert_equal [:Cls, :Mod], kind.constants.sort
+    end
+  end
+
+  def test_types_with_their_own_instances
+    source = <<~LEAN
+      inductive Kind where | cls | «end»
+        deriving Lean.ToJson, Lean.FromJson
+      structure Tag where
+        «end» : Nat
+      instance : Lean.ToJson Tag := ⟨fun _ => "𝕜"⟩
+      structure Node where
+        kind : Kind
+        tag : Tag
+      def tags (n : Node) : List Tag := [n.tag]
+    LEAN
+    RbLean.open(timeout: 60) do |l|
+      tags = l.bind("tags", source)
+      node = l.bind("Node", source)
+      kind = l.bind("Kind", source)
+      tag = l.bind("Tag", source)
+      assert_equal [tag.new(end: 1)], tags.(node.new(kind: kind::End.new, tag: tag.new(end: 1)))
+    end
+  end
+
+  def test_core_type
+    RbLean.open(timeout: 60) do |l|
+      err = assert_raises(ArgumentError) { l.bind("Nat", "") }
+      assert_includes err.message, "core"
+      assert_equal 6, l.bind("Nat.gcd", "").(12, 18)
+    end
+  end
+
+  def test_type_with_parameters
+    source = <<~LEAN
+      structure Box (α : Type) where
+        x : α
+      deriving Lean.ToJson, Lean.FromJson
+      def unbox (b : Box Nat) : Nat := b.x
+    LEAN
+    RbLean.open(timeout: 60) do |l|
+      err = assert_raises(ArgumentError) { l.bind("Box", source) }
+      assert_includes err.message, "parameters"
+      assert_equal 3, l.bind("unbox", source).({ "x" => 3 })
+    end
+  end
+
+  def test_type_that_cannot_be_derived
+    source = <<~LEAN
+      structure 𝕜 where
+        c : Char
+      instance : Lean.ToJson 𝕜 := ⟨fun k => toString k.c⟩
+      instance : Lean.FromJson 𝕜 := ⟨fun j => return ⟨(← j.getStr?).front⟩⟩
+      def next (k : 𝕜) : 𝕜 := ⟨Char.ofNat (k.c.toNat + 1)⟩
+      structure Pt where
+        x : Nat
+    LEAN
+    RbLean.open(timeout: 60) do |l|
+      assert_raises(ArgumentError) { l.bind("𝕜", source) }
+      assert_equal "b", l.bind("next", source).("a")
+      assert_equal l.bind("Pt", source).new(x: 1), l.bind("Pt", source).new(x: 1)
     end
   end
 
