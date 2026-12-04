@@ -39,6 +39,16 @@ RbLean.open do |lean|
   lean.axioms("em", "theorem em (p : Prop) : p ∨ ¬p := Classical.em p")
   # => ["propext", "Classical.choice", "Quot.sound"]
 
+  # Evaluate a term after the source and get it back through Lean.ToJson
+  lean.eval("p", <<~LEAN)  # => {"x" => 1, "name" => "a"}
+    import Lean
+    structure P where
+      x : Nat
+      name : String
+    deriving Lean.ToJson
+    def p : P := { x := 1, name := "a" }
+  LEAN
+
   r = lean.elaborate("example : 1 = 2 := by decide")
   e = r.errors.first
   [e.line, e.column]            # => [1, 22]
