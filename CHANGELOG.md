@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/dak2/rblean/compare/v0.1.0...v0.2.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename RbLean.open to RbLean.start ([#51](https://github.com/dak2/rblean/issues/51))
+
+### Features
+
+* list the axioms of every declaration in a source ([#47](https://github.com/dak2/rblean/issues/47)) ([df21845](https://github.com/dak2/rblean/commit/df21845afe9f4d1987d462461d8015a1db1a2003))
+* rename RbLean.open to RbLean.start ([#51](https://github.com/dak2/rblean/issues/51)) ([c63edd2](https://github.com/dak2/rblean/commit/c63edd2358b97a27514af84d7606ad1b2cbe3193))
+
 ## [0.1.0](https://github.com/dak2/rblean/compare/v0.0.3...v0.1.0) (2026-12-05)
 
 
