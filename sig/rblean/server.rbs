@@ -9,7 +9,7 @@ module RbLean
     def elaborate: (String | _ToS source, ?timeout: Numeric?) -> Result
     def axioms: (String | Symbol name, String | _ToS source, ?timeout: Numeric?) -> Array[String]
     def eval: (String | _ToS term, String | _ToS source, ?timeout: Numeric?) -> untyped
-    def bind: (String | Symbol name, String | _ToS source, ?timeout: Numeric?) -> ^(*untyped) -> untyped
+    def bind: (String | Symbol name, String | _ToS source, ?timeout: Numeric?) -> (^(*untyped) -> untyped | Module)
     def document: (String | _ToS name) -> Document
     def close: () -> nil
     def closed?: () -> bool

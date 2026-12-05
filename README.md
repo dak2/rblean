@@ -54,6 +54,20 @@ RbLean.open do |lean|
   gcd = lean.bind("Nat.gcd", "")
   gcd.(12, 18)                  # => 6
 
+  # Map an inductive or structure to Data classes, one per constructor
+  source = <<~LEAN
+    inductive Ty where
+      | top
+      | name : String → Ty
+      | union : Ty → Ty → Ty
+    def simp : Ty → Ty
+      | .union a .top => a
+      | t => t
+  LEAN
+  Ty = lean.bind("Ty", source)  # Ty::Top, Ty::Name, Ty::Union
+  simp = lean.bind("simp", source)
+  simp.(Ty::Union.new(Ty::Name.new("𝕜"), Ty::Top.new))  # => #<data Ty::Name _1="𝕜">
+
   r = lean.elaborate("example : 1 = 2 := by decide")
   e = r.errors.first
   [e.line, e.column]            # => [1, 22]

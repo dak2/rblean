@@ -9,20 +9,8 @@ module RbLean
     # Not Lean's default 200 ms report delay: it only avoids editor flicker.
     SERVER_ARGS = ["-Dserver.reportDelayMs=0"].freeze
     STRICT_ARGS = ["-DwarningAsError=true"].freeze
-    # Not a check of binders alone: elabTerm fills leading implicit arguments, so a metavariable left means polymorphic.
-    ARITY = <<~LEAN.freeze
-      show Lean.Elab.Command.CommandElabM Unit from Lean.Elab.Command.liftTermElabM do
-        let name := String.toName %s
-        let e ← Lean.Elab.Term.withoutErrToSorry <| Lean.Elab.Term.elabTerm (Lean.mkIdent name) none
-        Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
-        let type ← Lean.instantiateMVars (← Lean.Meta.inferType e)
-        if type.hasExprMVar then throwError "{name} is polymorphic"
-        Lean.Meta.forallTelescopeReducing type fun xs _ => do
-          for x in xs do
-            unless (← x.fvarId!.getBinderInfo).isExplicit do throwError "{name} has a non-explicit argument"
-          IO.println xs.size
-    LEAN
-    private_constant :ARITY
+    BIND = File.read(File.join(__dir__, "bind.lean"), encoding: Encoding::UTF_8).freeze
+    private_constant :BIND
 
     attr_reader :protocol
 
@@ -57,6 +45,8 @@ module RbLean
       @closed = false
       @pid = Process.pid
       @documents = {}
+      @bindings = {}
+      @bind_lock = Mutex.new
       @scratch_seq = 0
       @scratch_pool = Thread::Queue.new
 
@@ -127,14 +117,31 @@ module RbLean
     end
 
     def bind(name, source, timeout: nil)
-      arity = Integer(evaluate(source, format(ARITY, lean_string(name.to_s)), timeout:))
+      action = "show Lean.Elab.Command.CommandElabM Unit from Lean.Elab.Command.liftTermElabM do " \
+               "IO.println (← RbLeanBind.run (String.toName #{lean_string(name.to_s)})).compress"
+      # Not @lock: elaborating takes it to replace a timed-out scratch document.
+      bindings, info = @bind_lock.synchronize do
+        bindings = @bindings[source.to_s] ||= Internal::Bindings.new
+        info = JSON.parse(evaluate(source, action, timeout:, commands: "#{bindings.derived}\n#{BIND}"))
+        # Not kept when Lean rejects a deriving: every later bind on this source would fail on it.
+        failures = bindings.define(info["types"]) { |derived| evaluate(source, "IO.println 0", timeout:, commands: derived) }
+        raise failures[info["type"]] if failures.key?(info["type"])
+
+        [bindings, info]
+      end
+      return bindings[info["type"]] if info["type"]
+
+      arity = info["params"].size
       lambda do |*args|
         raise ArgumentError, "wrong number of arguments (given #{args.size}, expected #{arity})" if args.size != arity
 
         # Not Lean syntax built in Ruby: FromJson decodes each argument at the type Lean infers for it.
-        values = args.map { |a| "(← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(a))} >>= Lean.fromJson?))" }
+        values = args.map do |a|
+          "(← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(bindings.encode(a)))} >>= Lean.fromJson?))"
+        end
         term = [name, *values].join(" ")
-        JSON.parse(evaluate(source, "do IO.println (Lean.toJson (#{term})).compress", timeout:))
+        json = evaluate(source, "do IO.println (Lean.toJson (#{term})).compress", timeout:, commands: bindings.derived)
+        bindings.decode(JSON.parse(json), info["result"])
       end
     end
 
@@ -168,11 +175,11 @@ module RbLean
 
     private
 
-    def evaluate(source, action, timeout:)
+    def evaluate(source, action, timeout:, commands: "")
       # Not Lean.Data.Json alone, though eval needs no more: a document whose imports change restarts its worker.
       text = "import Lean\n#{source}\n"
       # Not left to the source: with stderrAsMessages off, a panic's report would not reach the message.
-      result = elaborate("#{text}set_option stderrAsMessages true in #eval #{action}\n", timeout:)
+      result = elaborate("#{text}#{commands}\nset_option stderrAsMessages true in #eval #{action}\n", timeout:)
       printed = result.messages.select { |m| m.line >= text.count("\n") + 1 }
       error = printed.find(&:error?)
       raise ArgumentError, error.text if error

@@ -1,0 +1,82 @@
+# frozen_string_literal: true
+
+require_relative "../../test_helper"
+
+class BindingsTest < Minitest::Test
+  def t(const, *args) = { "const" => const, "args" => args }
+
+  TYPES = {
+    "𝕜.Ty" => { "ctors" => [
+      { "name" => "top", "fields" => [] },
+      { "name" => "name", "fields" => [{ "name" => "n", "type" => { "const" => "String", "args" => [] } },
+                                       { "name" => "k", "type" => { "const" => "𝕜.Kind", "args" => [] } }] },
+      { "name" => "proc", "fields" => [
+        { "name" => nil, "type" => { "const" => "List", "args" => [{ "const" => "𝕜.Ty", "args" => [] }] } },
+        { "name" => nil, "type" => { "const" => "Option", "args" => [{ "const" => "𝕜.Named", "args" => [] }] } }
+      ] },
+      { "name" => "tag", "fields" => [{ "name" => nil, "type" => { "const" => "Nat", "args" => [] } }] }
+    ] },
+    "𝕜.Kind" => { "ctors" => [{ "name" => "cls", "fields" => [] }, { "name" => "mod", "fields" => [] }] },
+    "𝕜.Named" => { "fields" => [{ "name" => "id", "type" => { "const" => "Nat", "args" => [] } },
+                                { "name" => "label?", "type" => { "const" => "Option",
+                                                                  "args" => [{ "const" => "String", "args" => [] }] } }] }
+  }.freeze
+
+  def setup
+    @bindings = RbLean::Internal::Bindings.new
+    @bindings.define(TYPES) { |_| nil }
+    @ty = @bindings["𝕜.Ty"]
+    @kind = @bindings["𝕜.Kind"]
+    @named = @bindings["𝕜.Named"]
+  end
+
+  def test_derives_fields_before_their_types
+    assert_equal %w[𝕜.Kind 𝕜.Named 𝕜.Ty], @bindings.derived.lines.filter_map { |l| l.split.last }
+  end
+
+  def test_define_skips_known_types
+    @bindings.define(TYPES.slice("𝕜.Kind")) { |_| flunk }
+    assert_equal 3, @bindings.derived.lines.count { |l| l.start_with?("deriving") }
+  end
+
+  def test_define_leaves_out_a_type_lean_rejects
+    bindings = RbLean::Internal::Bindings.new
+    failures = bindings.define(TYPES) { |derived| raise ArgumentError if derived.end_with?("𝕜.Named") }
+    assert_equal ["𝕜.Named"], failures.keys
+    refute_includes bindings.derived, "𝕜.Named"
+    assert_raises(KeyError) { bindings["𝕜.Named"] }
+    assert_equal({ "id" => 1 }, bindings.decode({ "id" => 1 }, t("𝕜.Named")))
+  end
+
+  def test_encode_data_bound_elsewhere
+    other = RbLean::Internal::Bindings.new
+    other.define(TYPES) { |_| nil }
+    assert_raises(ArgumentError) { @bindings.encode(other["𝕜.Kind"]::Cls.new) }
+  end
+
+  def test_round_trip_in_the_shapes_of_derived_to_json
+    value = @ty::Proc.new([@ty::Top.new, @ty::Name.new(n: "𝓝", k: @kind::Mod.new), @ty::Tag.new(3)],
+                          @named.new(id: 1, label: nil))
+    json = { "proc" => [["top", { "name" => { "n" => "𝓝", "k" => "mod" } }, { "tag" => 3 }],
+                        { "id" => 1, "label" => nil }] }
+    assert_equal json, @bindings.encode(value)
+    assert_equal value, @bindings.decode(json, t("𝕜.Ty"))
+  end
+
+  def test_decode_omitted_option_field
+    assert_equal @named.new(id: 1, label: nil), @bindings.decode({ "id" => 1 }, t("𝕜.Named"))
+  end
+
+  def test_decode_containers
+    assert_equal [@ty::Top.new, nil], @bindings.decode(["top", nil], t("Prod", t("𝕜.Ty"), t("Option", t("Nat"))))
+  end
+
+  def test_unexpected_json
+    assert_raises(RbLean::Error) { @bindings.decode({ "nope" => 1 }, t("𝕜.Ty")) }
+  end
+
+  def test_constructor_that_is_not_a_ruby_constant
+    types = { "T" => { "ctors" => [{ "name" => "α", "fields" => [] }] } }
+    assert_equal ["T"], RbLean::Internal::Bindings.new.define(types) { |_| nil }.keys
+  end
+end

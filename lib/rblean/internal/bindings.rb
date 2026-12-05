@@ -1,0 +1,147 @@
+# frozen_string_literal: true
+
+module RbLean
+  module Internal
+    class Bindings
+      attr_reader :derived
+
+      def initialize
+        @types = {}
+        @classes = {}
+        @shapes = {}
+        @derived = ""
+      end
+
+      def [](name) = @classes.fetch(name)
+
+      def define(types)
+        failures = {}
+        # Not in any order: a type's instance needs those of the types in its fields first.
+        order(types.reject { |name, _| @types.key?(name) }).each do |name|
+          shapes = {}
+          klass = build(types[name], shapes)
+          # Not one deriving for all: a type Lean cannot derive is left out alone, and its JSON passes as is.
+          derived = "#{@derived}\nderiving instance Lean.ToJson, Lean.FromJson for #{name}"
+          yield derived
+          @classes[name] = klass
+          @shapes.merge!(shapes)
+          @types[name] = types[name]
+          @derived = derived
+        rescue ArgumentError => e
+          failures[name] = e
+        end
+        failures
+      end
+
+      def encode(value)
+        case value
+        when Array then value.map { |v| encode(v) }
+        when Data
+          raise ArgumentError, "#{value.inspect} is not bound on this source" unless @shapes.key?(value.class)
+
+          encode_data(value)
+        else value
+        end
+      end
+
+      def decode(json, type)
+        name = type["const"]
+        args = type["args"]
+        return decode_bound(json, name) if @types.key?(name)
+
+        case name
+        when "List", "Array" then json.map { |j| decode(j, args[0]) }
+        when "Option" then json.nil? ? nil : decode(json, args[0])
+        when "Prod" then [decode(json[0], args[0]), decode(json[1], args[1])]
+        else json
+        end
+      end
+
+      private
+
+      def build(desc, shapes)
+        if desc.key?("fields")
+          keys = desc["fields"].map { |f| key(f["name"]) }
+          klass = Data.define(*keys.map(&:to_sym))
+          shapes[klass] = [nil, keys]
+          return klass
+        end
+
+        mod = Module.new
+        desc["ctors"].each do |ctor|
+          names = ctor["fields"].map { |f| f["name"] }
+          # Not Lean's binder names when one is missing: the derived ToJson then writes the fields as an array.
+          keys = names.all? ? names : (1..names.size).map { |i| "_#{i}" }
+          klass = keys.empty? ? Data.define : Data.define(*keys.map(&:to_sym))
+          mod.const_set(constant(ctor["name"]), klass)
+          shapes[klass] = [ctor["name"], names.all? ? keys : nil]
+        end
+        mod
+      end
+
+      # Not the field name as is: the derived ToJson drops a trailing `?` from the key.
+      def key(name) = name.sub(/\?+\z/, "")
+
+      def constant(name)
+        const = name[0].upcase + name[1..]
+        raise ArgumentError, "constructor #{name} cannot be a Ruby constant" unless const.match?(/\A[A-Z]\w*\z/)
+
+        const
+      end
+
+      def order(types)
+        seen = []
+        sorted = []
+        visit = lambda do |name|
+          next if seen.include?(name) || !types.key?(name)
+
+          seen << name
+          deps(types[name]).each { |d| visit.(d) }
+          sorted << name
+        end
+        types.each_key { |name| visit.(name) }
+        sorted
+      end
+
+      def deps(desc)
+        fields = desc["fields"] || desc["ctors"].flat_map { |c| c["fields"] }
+        fields.flat_map { |f| consts(f["type"]) }
+      end
+
+      def consts(type) = [type["const"], *type["args"].flat_map { |t| consts(t) }]
+
+      def encode_data(value)
+        tag, keys = @shapes.fetch(value.class)
+        fields = value.to_h.values.map { |v| encode(v) }
+        return keys.zip(fields).to_h unless tag
+        return tag if fields.empty?
+        return { tag => keys.zip(fields).to_h } if keys
+        return { tag => fields.first } if fields.size == 1
+
+        { tag => fields }
+      end
+
+      def decode_bound(json, name)
+        desc = @types[name]
+        klass = @classes[name]
+        if desc.key?("fields")
+          raise Error, "expected an object for #{name}, got #{json.inspect}" unless json.is_a?(Hash)
+
+          return klass.new(**desc["fields"].to_h { |f| [key(f["name"]).to_sym, decode(json[key(f["name"])], f["type"])] })
+        end
+
+        tag, payload = json.is_a?(Hash) && json.size == 1 ? json.first : [json, nil]
+        ctor = desc["ctors"].find { |c| c["name"] == tag }
+        raise Error, "unexpected JSON for #{name}: #{json.inspect}" unless ctor
+
+        fields = ctor["fields"]
+        values = if fields.empty? then []
+                 elsif fields.all? { |f| f["name"] } then payload.values_at(*fields.map { |f| f["name"] })
+                 elsif fields.size == 1 then [payload]
+                 else payload
+                 end
+        klass.const_get(constant(tag)).new(*values.zip(fields).map { |v, f| decode(v, f["type"]) })
+      end
+    end
+  end
+end

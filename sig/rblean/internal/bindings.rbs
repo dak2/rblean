@@ -1,0 +1,13 @@
+module RbLean
+  module Internal
+    class Bindings
+      attr_reader derived: String
+
+      def initialize: () -> void
+      def []: (String name) -> Module
+      def define: (Hash[String, Hash[String, untyped]] types) { (String derived) -> void } -> Hash[String, ArgumentError]
+      def encode: (untyped value) -> untyped
+      def decode: (untyped json, Hash[String, untyped] type) -> untyped
+    end
+  end
+end
