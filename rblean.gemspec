@@ -18,5 +18,4 @@ Gem::Specification.new do |spec|
   spec.bindir = "exe"
   spec.executables = ["rblean"]
   spec.require_paths = ["lib"]
-  spec.add_dependency "logger"
 end

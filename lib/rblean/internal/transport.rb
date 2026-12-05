@@ -5,19 +5,19 @@ require "json"
 module RbLean
   module Internal
     class Transport
-      def initialize(input, output, logger: nil, debug: false)
+      def initialize(input, output, logger: nil)
         @input = input
         @output = output
         @input.binmode
         @output.binmode
         @write_lock = Mutex.new
         @logger = logger
-        @debug = debug
       end
 
       def write(message)
         body = JSON.generate(message).b
-        @logger&.debug("rblean --> #{body.dup.force_encoding(Encoding::UTF_8)}") if @debug
+        # Not a string built for every message: the block runs only when the logger's level is debug.
+        @logger&.debug { "rblean --> #{body.dup.force_encoding(Encoding::UTF_8)}" }
         @write_lock.synchronize do
           @output.write("Content-Length: #{body.bytesize}\r\n\r\n", body)
           @output.flush
@@ -42,7 +42,7 @@ module RbLean
         return nil if body.nil? || body.bytesize < length
 
         body.force_encoding(Encoding::UTF_8)
-        @logger&.debug("rblean <-- #{body}") if @debug
+        @logger&.debug { "rblean <-- #{body}" }
         JSON.parse(body)
       end
     end
