@@ -92,10 +92,14 @@ module RbLean
 
     # Checked like Document#elaborate; lean reads the file as UTF-8, so other encodings are transcoded.
     def utf8_source(text, name)
-      utf8 = text.encoding == Encoding::BINARY ? text.dup.force_encoding(Encoding::UTF_8) : text
+      # US-ASCII too: under a C locale, File.read and literals hand UTF-8 text over tagged so.
+      utf8 = [Encoding::BINARY, Encoding::US_ASCII].include?(text.encoding) ? text.dup.force_encoding(Encoding::UTF_8) : text
       raise ArgumentError, "#{name} is not valid #{utf8.encoding}" unless utf8.valid_encoding?
 
       utf8.encode(Encoding::UTF_8)
+    rescue EncodingError => e
+      # Not left as an EncodingError: callers rescue ArgumentError for a bad source, as Document raises.
+      raise ArgumentError, "#{name} cannot be converted to UTF-8: #{e.message}"
     end
 
     # Returns nil when the deadline passes.

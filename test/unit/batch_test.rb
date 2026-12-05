@@ -45,6 +45,15 @@ class BatchTest < Minitest::Test
     flunk "process #{pid} was left running"
   end
 
+  # Runs the block with Open3.popen3 replaced by hook, which gets the original as its first argument.
+  def with_popen3(hook)
+    original = Open3.method(:popen3)
+    Open3.define_singleton_method(:popen3) { |*args, **opts, &block| hook.call(original, *args, **opts, &block) }
+    yield
+  ensure
+    Open3.define_singleton_method(:popen3, original)
+  end
+
   def json(severity, line, column, data, end_pos: nil)
     { "severity" => severity, "pos" => { "line" => line, "column" => column }, "endPos" => end_pos, "data" => data }.to_json
   end
@@ -92,6 +101,39 @@ class BatchTest < Minitest::Test
       t.raise("stop")
       assert_raises(RuntimeError) { assert t.join(5), "elaborate waited for lean" }
       assert_gone pid
+    end
+  end
+
+  class Interrupted < Exception; end
+
+  # The interrupt arrives after lean has started and before its output is read: the gap handle_interrupt guards.
+  def test_interrupt_right_after_lean_starts_kills_it
+    raiser = nil
+    hook = lambda do |original, *args, **opts, &block|
+      original.call(*args, **opts) do |*io|
+        target = Thread.current
+        read_pid("lean.pid")
+        raiser = Thread.new { target.raise(Interrupted) }
+        raiser.join
+        sleep 0.2
+        block.call(*io)
+      end
+    end
+    with_lean_script("echo $$ > #{pid_file("lean.pid")}\nexec sleep 30") do
+      with_popen3(hook) do
+        t = Thread.new { RbLean.elaborate("") }
+        t.report_on_exception = false
+        assert_raises(Interrupted) { assert t.join(5), "elaborate waited for lean" }
+        assert_gone read_pid("lean.pid")
+      ensure
+        pid = File.size?(pid_file("lean.pid")) && read_pid("lean.pid")
+        Process.kill("KILL", pid) if pid&.positive? && `ps -o stat= -p #{pid}`.strip.match?(/\A[^Z]/)
+        begin
+          t&.join(5)
+        rescue Interrupted
+          nil
+        end
+      end
     end
   end
 
@@ -159,6 +201,20 @@ class BatchTest < Minitest::Test
     path = File.join(@dir, "Bad.lean")
     File.binwrite(path, "bad \xff error")
     assert_raises(ArgumentError) { RbLean.elaborate_file(path) }
+  end
+
+  def test_unconvertible_source_is_rejected_like_document
+    assert_raises(ArgumentError) { RbLean.elaborate("\x81".b.force_encoding(Encoding::Windows_1252)) }
+  end
+
+  # Under a C locale File.read and string literals tag UTF-8 text as US-ASCII.
+  def test_us_ascii_source_is_read_as_utf8
+    copy = File.join(@dir, "copy.lean")
+    with_lean_script("cp \"$last\" #{copy}") do
+      source = "-- 𝕜\n".b.force_encoding(Encoding::US_ASCII)
+      assert_equal source, RbLean.elaborate(source).source
+      assert_equal "-- 𝕜\n".b, File.binread(copy)
+    end
   end
 
   def test_source_is_written_as_utf8

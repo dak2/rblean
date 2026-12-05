@@ -112,9 +112,14 @@ module RbLean
       end
     end
 
+    # Checked like Batch: US-ASCII as UTF-8, and a source that can't become UTF-8 as an ArgumentError.
     def check_encoding!(text)
-      utf8 = text.encoding == Encoding::BINARY ? text.dup.force_encoding(Encoding::UTF_8) : text
+      utf8 = [Encoding::BINARY, Encoding::US_ASCII].include?(text.encoding) ? text.dup.force_encoding(Encoding::UTF_8) : text
       raise ArgumentError, "source is not valid #{utf8.encoding}" unless utf8.valid_encoding?
+
+      utf8.encode(Encoding::UTF_8)
+    rescue EncodingError => e
+      raise ArgumentError, "source cannot be converted to UTF-8: #{e.message}"
     end
 
     def sync!(text, deadline)
