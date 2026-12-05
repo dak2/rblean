@@ -14,7 +14,7 @@ class EvalIntegrationTest < Minitest::Test
   end
 
   def test_eval
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       assert_equal 4, l.eval("2 + 2", "")
       assert_equal 2**70, l.eval("2 ^ 70", "")
       assert_equal [[1, 2], "𝕜\n"], l.eval('([1, 2], "𝕜\n")', "")
@@ -31,20 +31,20 @@ class EvalIntegrationTest < Minitest::Test
       deriving Lean.ToJson
       #eval 1
     LEAN
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       assert_equal({ "x" => 1, "name" => "a" }, l.eval('{ x := 1, name := "a" : 𝓝 }', source))
     end
   end
 
   def test_error_on_a_later_line_of_the_term
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.eval("(1 +\n  𝕜)", "") }
       assert_includes err.message, "𝕜"
     end
   end
 
   def test_panic
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.eval('(panic! "𝕜" : Nat)', "") }
       assert_includes err.message, "𝕜"
       err = assert_raises(ArgumentError) { l.eval('(panic! "𝕜" : Nat)', "set_option stderrAsMessages false") }
@@ -53,7 +53,7 @@ class EvalIntegrationTest < Minitest::Test
   end
 
   def test_term_without_to_json
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.eval("fun x : Nat => x", "") }
       assert_includes err.message, "ToJson"
     end

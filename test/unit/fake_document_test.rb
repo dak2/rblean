@@ -11,7 +11,7 @@ class FakeDocumentTest < Minitest::Test
     cleanup_fake_dirs
   end
 
-  def open_fake(mode = "normal", &) = with_fake_lean(mode) { RbLean.open(timeout: 10, &) }
+  def start_fake(mode = "normal", &) = with_fake_lean(mode) { RbLean.start(timeout: 10, &) }
 
   # What the fake server received for the document: [method, version] pairs.
   def sent(server, doc)
@@ -19,14 +19,14 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_goals_convert_columns_to_utf16
-    open_fake do |s|
+    start_fake do |s|
       goals = s.document("𝕜.lean").goals("𝕜𝓝 x\n", line: 1, column: 3)
       assert_equal [RbLean::Goal.new(text: "x : Nat\n⊢ 0:5")], goals
     end
   end
 
   def test_no_tactic_is_nil_and_no_goals_is_empty
-    open_fake do |s|
+    start_fake do |s|
       doc = s.document("A.lean")
       assert_nil doc.goals("done\n", line: 1, column: 0)
       assert_equal [], doc.goals("done\n", line: 1, column: 1)
@@ -34,7 +34,7 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_document_is_reused_and_elaborated_again
-    open_fake do |s|
+    start_fake do |s|
       doc = s.document("A.lean")
       assert_same doc, s.document("A.lean")
       assert_equal 1, doc.elaborate("error").errors.size
@@ -43,7 +43,7 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_bad_position
-    open_fake do |s|
+    start_fake do |s|
       doc = s.document("A.lean")
       assert_raises(ArgumentError) { doc.goals("x", line: 0, column: 0) }
       assert_raises(ArgumentError) { doc.goals("x", line: 1, column: -1) }
@@ -51,7 +51,7 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_unchanged_text_is_not_resent
-    open_fake do |s|
+    start_fake do |s|
       doc = s.document("A.lean")
       doc.elaborate("x")
       doc.goals("x", line: 1, column: 1)
@@ -61,7 +61,7 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_closed_document_raises_and_closes_once
-    open_fake do |s|
+    start_fake do |s|
       doc = s.document("A.lean")
       doc.elaborate("error")
       doc.close
@@ -78,7 +78,7 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_closed_server
-    open_fake do |s|
+    start_fake do |s|
       doc = s.document("A.lean")
       s.close
       assert_raises(RbLean::ClosedError) { doc.elaborate("x") }
@@ -87,7 +87,7 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_timeout_names_the_method
-    open_fake("slow") do |s|
+    start_fake("slow") do |s|
       doc = s.document("A.lean")
       assert_equal "elaborate", assert_raises(RbLean::TimeoutError) { doc.elaborate("x", timeout: 0.2) }.method_name
       assert_equal "goals", assert_raises(RbLean::TimeoutError) { doc.goals("x", line: 1, column: 1, timeout: 0.2) }.method_name
@@ -95,7 +95,7 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_timeout_covers_waiting_for_another_call
-    open_fake("slow") do |s|
+    start_fake("slow") do |s|
       doc = s.document("A.lean")
       first = Thread.new { doc.elaborate("x", timeout: 3) rescue $! }
       sleep 0.3
@@ -110,7 +110,7 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_source_must_be_valid_utf8
-    open_fake do |s|
+    start_fake do |s|
       doc = s.document("A.lean")
       assert_raises(ArgumentError) { doc.elaborate("bad \xff error") }
       assert_equal 1, doc.elaborate("error").errors.size
@@ -119,7 +119,7 @@ class FakeDocumentTest < Minitest::Test
   end
 
   def test_us_ascii_source_is_read_as_utf8_and_unconvertible_is_rejected
-    open_fake do |s|
+    start_fake do |s|
       doc = s.document("A.lean")
       assert doc.elaborate("-- 𝕜\n".b.force_encoding(Encoding::US_ASCII)).success?
       assert_raises(ArgumentError) { doc.elaborate("\x81".b.force_encoding(Encoding::Windows_1252)) }
@@ -130,7 +130,7 @@ class FakeDocumentTest < Minitest::Test
   class Interrupted < Exception; end
 
   def test_interrupted_change_is_sent_again
-    open_fake do |s|
+    start_fake do |s|
       doc = s.document("A.lean")
       assert doc.elaborate("fine").success?
       s.protocol.singleton_class.define_method(:notify) do |*args, **kw|

@@ -15,7 +15,7 @@ class LakeIntegrationTest < Minitest::Test
   end
 
   def test_lake_serve_imports_project_modules
-    RbLean.open(project: LakeProject.path) do |l|
+    RbLean.start(project: LakeProject.path) do |l|
       r = l.elaborate("import Demo\n#eval hello")
       assert_equal ["\"world\""], r.infos.map(&:text)
     end

@@ -23,7 +23,7 @@ class BatchIntegrationTest < Minitest::Test
   end
 
   # Not a shared server: each test must leave no process behind.
-  def with_lean(**kw, &) = RbLean.open(timeout: 60, **kw, &)
+  def with_lean(**kw, &) = RbLean.start(timeout: 60, **kw, &)
 
   def test_batch
     assert_equal ["42"], RbLean.elaborate("#eval 6 * 7").infos.map(&:text)

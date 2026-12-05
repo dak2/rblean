@@ -21,7 +21,7 @@ require_relative "rblean/checker"
 module RbLean
   module_function
 
-  def open(project: nil, strict: false, timeout: 60, scratch: 1, logger: nil)
+  def start(project: nil, strict: false, timeout: 60, scratch: 1, logger: nil)
     server = Server.new(project:, strict:, timeout:, scratch:, logger:)
     return server unless block_given?
 

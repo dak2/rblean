@@ -35,14 +35,14 @@ class BindIntegrationTest < Minitest::Test
     source = <<~LEAN
       def 𝕜 (s : String) (n : Nat) : List String := List.replicate n s
     LEAN
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       assert_equal 6, l.bind("Nat.gcd", "").(12, 18)
       assert_equal ["𝓝\"\\\n", "𝓝\"\\\n"], l.bind("𝕜", source).("𝓝\"\\\n", 2)
     end
   end
 
   def test_types
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       ty = l.bind("𝕜.Ty", TYPES)
       kind = l.bind("𝕜.Kind", TYPES)
       named = l.bind("𝕜.Named", TYPES)
@@ -67,7 +67,7 @@ class BindIntegrationTest < Minitest::Test
         tag : Tag
       def tags (n : Node) : List Tag := [n.tag]
     LEAN
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       tags = l.bind("tags", source)
       node = l.bind("Node", source)
       kind = l.bind("Kind", source)
@@ -77,7 +77,7 @@ class BindIntegrationTest < Minitest::Test
   end
 
   def test_core_type
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.bind("Nat", "") }
       assert_includes err.message, "core"
       assert_equal 6, l.bind("Nat.gcd", "").(12, 18)
@@ -91,7 +91,7 @@ class BindIntegrationTest < Minitest::Test
       deriving Lean.ToJson, Lean.FromJson
       def unbox (b : Box Nat) : Nat := b.x
     LEAN
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.bind("Box", source) }
       assert_includes err.message, "parameters"
       assert_equal 3, l.bind("unbox", source).({ "x" => 3 })
@@ -108,7 +108,7 @@ class BindIntegrationTest < Minitest::Test
       structure Pt where
         x : Nat
     LEAN
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       assert_raises(ArgumentError) { l.bind("𝕜", source) }
       assert_equal "b", l.bind("next", source).("a")
       assert_equal l.bind("Pt", source).new(x: 1), l.bind("Pt", source).new(x: 1)
@@ -116,7 +116,7 @@ class BindIntegrationTest < Minitest::Test
   end
 
   def test_wrong_number_of_arguments
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       gcd = l.bind("Nat.gcd", "")
       err = assert_raises(ArgumentError) { gcd.(12) }
       assert_equal "wrong number of arguments (given 1, expected 2)", err.message
@@ -124,21 +124,21 @@ class BindIntegrationTest < Minitest::Test
   end
 
   def test_argument_of_another_type
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       gcd = l.bind("Nat.gcd", "")
       assert_raises(ArgumentError) { gcd.("𝕜", 18) }
     end
   end
 
   def test_polymorphic_function
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.bind("List.length", "") }
       assert_includes err.message, "polymorphic"
     end
   end
 
   def test_unknown_name
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.bind("𝕜", "") }
       assert_includes err.message, "𝕜"
     end
