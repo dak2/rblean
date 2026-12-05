@@ -13,7 +13,7 @@ Drive Lean from Ruby. RbLean talks LSP to the language server that ships with Le
 
 - Lean, installed with [elan](https://github.com/leanprover/elan). RbLean does not bundle it; elan picks the version each project's `lean-toolchain` asks for. RbLean looks for `lean` on `PATH`, then in `~/.elan/bin`.
 - No extra Lean packages: it uses the server Lean already has, so it follows your project's toolchain.
-- Ruby 4.0 or later. Runtime dependencies: the Ruby standard library, plus `logger`, which ships with Ruby but is a bundled gem since Ruby 4.0.
+- Ruby 4.0 or later.
 - Only tested on Linux so far; macOS has not been verified. `check` needs Linux, because `lake check` does.
 
 ## Installation
@@ -113,11 +113,9 @@ rblean axioms FILE NAME            print the axioms NAME depends on (#print axio
 rblean version                     print the rblean and Lean versions
 
 Options:
-  -d, --dir DIR         root of the Lake project, default . (same name as lake's option)
-      --json            with goals, print JSON (same name as lean's option)
+  -d, --dir DIR         root of the Lake project, default `.`
+      --json            with goals, print JSON
 ```
-
-Exit status: 0 success; 1 `check` failed, or the file given to `goals` has errors; 2 usage error; 3 toolchain not found, server crashed, or `lake check` could not run.
 
 ## Design
 
