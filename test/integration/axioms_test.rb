@@ -22,6 +22,48 @@ class AxiomsIntegrationTest < Minitest::Test
     end
   end
 
+  def test_declaration_axioms
+    source = <<~LEAN
+      namespace 𝕜
+      structure P where
+        x : Nat
+      def f : Nat → Nat
+        | 0 => 1
+        | n + 1 => f n
+      theorem lem (p : Prop) : p ∨ ¬p := Classical.em p
+      private theorem 𝓝 : 1 = 2 := sorry
+      macro "mk" : command => `(theorem byMacro : 1 = 2 := sorry)
+      mk
+      mk
+      example : 1 = 2 := sorry
+    LEAN
+    RbLean.open(timeout: 60) do |l|
+      assert_equal({
+                     "𝕜.P" => [], "𝕜.P.mk" => [], "𝕜.P.x" => [], "𝕜.f" => [],
+                     "𝕜.lem" => %w[propext Classical.choice Quot.sound], "𝕜.𝓝" => ["sorryAx"],
+                     "𝕜.commandMk" => [], "𝕜.byMacro" => ["sorryAx"]
+                   }, l.declaration_axioms(source))
+      assert_equal({}, l.declaration_axioms(""))
+    end
+  end
+
+  def test_declaration_axioms_of_broken_source
+    RbLean.open(timeout: 60) do |l|
+      err = assert_raises(RbLean::SourceError) { l.declaration_axioms("theorem 𝕜 : 1 = 1 := by\n  exact (rfl") }
+      assert_equal [[3, 0]], err.errors.map { |m| [m.line, m.column] }
+      refute_includes err.message, "namespace"
+
+      err = assert_raises(RbLean::SourceError) { l.declaration_axioms("theorem 𝕜 : True := trivial\n/- open") }
+      assert_equal "3:0: unterminated comment", err.message
+
+      err = assert_raises(RbLean::SourceError) { l.declaration_axioms("import Nope\n") }
+      assert_equal [1, 0], [err.errors.first.line, err.errors.first.column]
+
+      err = assert_raises(RbLean::SourceError) { l.declaration_axioms("theorem 𝕜 : 1 := 1\ntheorem 𝓝 : 2 := 2") }
+      assert_equal [1, 2], err.errors.map(&:line)
+    end
+  end
+
   def test_list_that_lean_wraps
     long = Array.new(3) { |i| "axiom_#{i}_#{"x" * 50}" }
     source = long.map { |a| "axiom #{a} : True\n" }.join +

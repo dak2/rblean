@@ -16,7 +16,7 @@ module RbLean
       Usage:
         rblean check                       verify with lake check that the proofs are really correct
         rblean goals FILE:LINE:COL         print the goals at a position
-        rblean axioms FILE NAME            print the axioms NAME depends on (#print axioms)
+        rblean axioms FILE [NAME]          print the axioms NAME (or each declaration in FILE) depends on
         rblean version                     print the rblean and Lean versions
 
       Options:
@@ -106,18 +106,33 @@ module RbLean
     end
 
     def run_axioms(args)
-      raise UsageError, "axioms takes FILE NAME" unless args.size == 2
+      raise UsageError, "axioms takes FILE [NAME]" unless [1, 2].include?(args.size)
 
       file, name = args
       raise UsageError, "no such file: #{file}" unless File.file?(file)
 
-      axioms = RbLean.open(project: @options[:dir]) do |lean|
-        lean.axioms(name, File.read(file, encoding: Encoding::UTF_8))
-      rescue ArgumentError => e
-        raise UsageError, e.message
+      source = File.read(file, encoding: Encoding::UTF_8)
+      RbLean.open(project: @options[:dir]) do |lean|
+        name ? print_axioms(lean, name, source) : print_declaration_axioms(lean, file, source)
       end
+    end
+
+    def print_axioms(lean, name, source)
+      axioms = lean.axioms(name, source)
       @out.puts(axioms.empty? ? "no axioms" : axioms)
       EXIT_OK
+    rescue ArgumentError => e
+      raise UsageError, e.message
+    end
+
+    def print_declaration_axioms(lean, file, source)
+      axioms = lean.declaration_axioms(source)
+      @out.puts("no declarations") if axioms.empty?
+      axioms.each { |decl, list| @out.puts("#{decl}: #{list.empty? ? "no axioms" : list.join(", ")}") }
+      axioms.values.any? { |list| list.include?("sorryAx") } ? EXIT_FAILED : EXIT_OK
+    rescue SourceError => e
+      e.errors.each { |m| @err.puts("#{file}:#{m.line}:#{m.column}: error: #{m.text}") }
+      EXIT_FAILED
     end
 
     def parse_location(arg)

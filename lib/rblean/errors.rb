@@ -50,5 +50,14 @@ module RbLean
 
   class ClosedError < Error; end
 
+  class SourceError < Error
+    attr_reader :errors
+
+    def initialize(errors)
+      @errors = errors.freeze
+      super(errors.map { |m| "#{m.line}:#{m.column}: #{m.text}" }.join("\n"))
+    end
+  end
+
   class CheckerUnavailable < Error; end
 end

@@ -83,6 +83,16 @@ class CLITest < Minitest::Test
       code, _, err = run_cli("axioms", file, "nope")
       assert_equal 2, code
       assert_includes err, "nope"
+
+      assert_equal [0, "𝕜: propext, Classical.choice, Quot.sound\n𝓝: no axioms\n"], run_cli("axioms", file)[0, 2]
+      File.write(file, "theorem 𝕜 : 1 = 2 := sorry\n")
+      assert_equal [1, "𝕜: sorryAx\n"], run_cli("axioms", file)[0, 2]
+      File.write(file, "theorem 𝕜 : 1 := 1\ntheorem 𝓝 : 2 := 2\n")
+      code, _, err = run_cli("axioms", file)
+      assert_equal 1, code
+      assert_match(/\A#{Regexp.escape(file)}:1:12: error: .*^#{Regexp.escape(file)}:2:12: error: /m, err)
+      File.write(file, "")
+      assert_equal [0, "no declarations\n"], run_cli("axioms", file)[0, 2]
     end
   end
 

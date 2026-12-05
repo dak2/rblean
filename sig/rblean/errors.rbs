@@ -29,6 +29,11 @@ module RbLean
   class ClosedError < Error
   end
 
+  class SourceError < Error
+    attr_reader errors: Array[Message]
+    def initialize: (Array[Message] errors) -> void
+  end
+
   class CheckerUnavailable < Error
   end
 end

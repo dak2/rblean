@@ -11,6 +11,8 @@ module RbLean
     STRICT_ARGS = ["-DwarningAsError=true"].freeze
     BIND = File.read(File.join(__dir__, "bind.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :BIND
+    AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
+    private_constant :AXIOMS
 
     attr_reader :protocol
 
@@ -111,6 +113,24 @@ module RbLean
       printed.first.text[/: \[(.*)\]\z/m, 1].to_s.split(/,\s+/)
     end
 
+    def declaration_axioms(source, timeout: nil)
+      text = "import Lean\n#{source}\n"
+      # Not checked in the run with the helper: an unfinished last command would report the helper's first token.
+      errors = elaborate(text, timeout:).errors
+      # Not a Hash with the rest: Lean drops a declaration it cannot parse, so its sorry would go unseen.
+      raise SourceError, errors.map { |m| shift_up(m) } unless errors.empty?
+
+      result = elaborate("#{text}#{AXIOMS}\n#eval show Lean.Elab.Command.CommandElabM Unit from " \
+                         "do IO.println (← RbLeanAxioms.run #{text.count("\n")}).compress\n", timeout:)
+      last = result.source.count("\n")
+      error = result.errors.first
+      output = result.infos.find { |m| m.line == last }
+      raise Error, "axioms helper failed: #{error ? error.text : "no output"}" if error || output.nil?
+
+      # Not one entry per name: a macro used twice declares the same name in two scopes.
+      JSON.parse(output.text).each_with_object({}) { |(name, axioms), h| h[name] = h.fetch(name, []) | axioms }
+    end
+
     def eval(term, source, timeout: nil)
       # Not plain #eval of the Json: it pretty-prints and wraps long values.
       JSON.parse(evaluate(source, "IO.println (Lean.toJson (#{term})).compress", timeout:))
@@ -189,6 +209,12 @@ module RbLean
       raise ArgumentError, output unless output.count("\n") == 1
 
       output
+    end
+
+    def shift_up(message)
+      # Not line 0: an error in the header lands on the `import Lean` line put before the source.
+      shift = ->(pos) { pos.line > 1 ? pos.with(line: pos.line - 1) : Position.new(1, 0) }
+      message.with(span: Span.new(shift.(message.span.start), shift.(message.span.stop)))
     end
 
     def lean_string(text) = "\"#{text.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
