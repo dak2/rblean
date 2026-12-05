@@ -6,7 +6,7 @@ Gem::Specification.new do |spec|
   spec.name = "rblean"
   spec.version = RbLean::VERSION
   spec.authors = ["dak2"]
-  spec.summary = "Drive Lean from Ruby through the language server built into Lean"
+  spec.summary = "A Ruby client for the Lean theorem prover"
   spec.homepage = "https://github.com/dak2/rblean"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 4.0"
