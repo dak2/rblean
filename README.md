@@ -50,6 +50,10 @@ RbLean.open do |lean|
     def p : P := { x := 1, name := "a" }
   LEAN
 
+  # Call a Lean function; arguments go in through Lean.FromJson
+  gcd = lean.bind("Nat.gcd", "")
+  gcd.(12, 18)                  # => 6
+
   r = lean.elaborate("example : 1 = 2 := by decide")
   e = r.errors.first
   [e.line, e.column]            # => [1, 22]

@@ -9,6 +9,20 @@ module RbLean
     # Not Lean's default 200 ms report delay: it only avoids editor flicker.
     SERVER_ARGS = ["-Dserver.reportDelayMs=0"].freeze
     STRICT_ARGS = ["-DwarningAsError=true"].freeze
+    # Not a check of binders alone: elabTerm fills leading implicit arguments, so a metavariable left means polymorphic.
+    ARITY = <<~LEAN.freeze
+      show Lean.Elab.Command.CommandElabM Unit from Lean.Elab.Command.liftTermElabM do
+        let name := String.toName %s
+        let e ← Lean.Elab.Term.withoutErrToSorry <| Lean.Elab.Term.elabTerm (Lean.mkIdent name) none
+        Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
+        let type ← Lean.instantiateMVars (← Lean.Meta.inferType e)
+        if type.hasExprMVar then throwError "{name} is polymorphic"
+        Lean.Meta.forallTelescopeReducing type fun xs _ => do
+          for x in xs do
+            unless (← x.fvarId!.getBinderInfo).isExplicit do throwError "{name} has a non-explicit argument"
+          IO.println xs.size
+    LEAN
+    private_constant :ARITY
 
     attr_reader :protocol
 
@@ -108,21 +122,20 @@ module RbLean
     end
 
     def eval(term, source, timeout: nil)
-      # Not left to the caller: Lean.toJson is outside Init, so a bare term would not elaborate.
-      text = "import Lean.Data.Json\n#{source}\n"
       # Not plain #eval of the Json: it pretty-prints and wraps long values.
-      # Not left to the source: with stderrAsMessages off, a panic's report would not reach the message.
-      command = "set_option stderrAsMessages true in #eval IO.println (Lean.toJson (#{term})).compress"
-      result = elaborate("#{text}#{command}\n", timeout:)
-      printed = result.messages.select { |m| m.line >= text.count("\n") + 1 }
-      error = printed.find(&:error?)
-      raise ArgumentError, error.text if error
+      JSON.parse(evaluate(source, "IO.println (Lean.toJson (#{term})).compress", timeout:))
+    end
 
-      output = printed.find(&:info?).text
-      # Not parsed unless it is only the JSON line: #eval puts stderr, such as a panic's report, in the same message.
-      raise ArgumentError, output unless output.count("\n") == 1
+    def bind(name, source, timeout: nil)
+      arity = Integer(evaluate(source, format(ARITY, lean_string(name.to_s)), timeout:))
+      lambda do |*args|
+        raise ArgumentError, "wrong number of arguments (given #{args.size}, expected #{arity})" if args.size != arity
 
-      JSON.parse(output)
+        # Not Lean syntax built in Ruby: FromJson decodes each argument at the type Lean infers for it.
+        values = args.map { |a| "(← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(a))} >>= Lean.fromJson?))" }
+        term = [name, *values].join(" ")
+        JSON.parse(evaluate(source, "do IO.println (Lean.toJson (#{term})).compress", timeout:))
+      end
     end
 
     def document(name)
@@ -154,6 +167,24 @@ module RbLean
     def closed? = @closed
 
     private
+
+    def evaluate(source, action, timeout:)
+      # Not Lean.Data.Json alone, though eval needs no more: a document whose imports change restarts its worker.
+      text = "import Lean\n#{source}\n"
+      # Not left to the source: with stderrAsMessages off, a panic's report would not reach the message.
+      result = elaborate("#{text}set_option stderrAsMessages true in #eval #{action}\n", timeout:)
+      printed = result.messages.select { |m| m.line >= text.count("\n") + 1 }
+      error = printed.find(&:error?)
+      raise ArgumentError, error.text if error
+
+      output = printed.find(&:info?).text
+      # Not parsed unless it is only one line: #eval puts stderr, such as a panic's report, in the same message.
+      raise ArgumentError, output unless output.count("\n") == 1
+
+      output
+    end
+
+    def lean_string(text) = "\"#{text.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
 
     def start
       @protocol.request("initialize", {
