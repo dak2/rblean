@@ -40,6 +40,10 @@ RbLean.open do |lean|
   lean.axioms("em", "theorem em (p : Prop) : p ∨ ¬p := Classical.em p")
   # => ["propext", "Classical.choice", "Quot.sound"]
 
+  # Axioms of every declaration in the source, e.g. to find sorry (an `example` declares nothing)
+  lean.declaration_axioms("theorem t : 1 = 2 := sorry\ntheorem u : True := trivial")
+  # => {"t" => ["sorryAx"], "u" => []}
+
   # Evaluate a term after the source and get it back through Lean.ToJson
   lean.eval("p", <<~LEAN)  # => {"x" => 1, "name" => "a"}
     import Lean
@@ -109,7 +113,7 @@ end
 ```
 rblean check                       verify with lake check that the proofs are really correct
 rblean goals FILE:LINE:COL         print the goals at a position
-rblean axioms FILE NAME            print the axioms NAME depends on (#print axioms)
+rblean axioms FILE [NAME]          print the axioms NAME (or each declaration in FILE) depends on
 rblean version                     print the rblean and Lean versions
 
 Options:
