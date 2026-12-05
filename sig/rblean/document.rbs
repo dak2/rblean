@@ -6,6 +6,8 @@ module RbLean
     def elaborate: (String | _ToS source, ?timeout: Numeric?) -> Result
     def goals: (String | _ToS source, line: Integer, column: Integer, ?timeout: Numeric?) -> Array[Goal]?
     def term_goal: (String | _ToS source, line: Integer, column: Integer, ?timeout: Numeric?) -> Goal?
+    def axioms: (String | Symbol name, String | _ToS source, ?timeout: Numeric?) -> Array[String]
+    def declaration_axioms: (String | _ToS source, ?timeout: Numeric?) -> Hash[String, Array[String]]
     def close: () -> void
     def closed?: () -> bool
     def receive_diagnostics: (Integer? version, Array[Hash[String, untyped]] diagnostics) -> void

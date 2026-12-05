@@ -105,6 +105,12 @@ To import the modules of a Lake project, pass `project:` (run `lake build` there
 ```ruby
 RbLean.start(project: "path/to/lake-project") do |lean|
   lean.elaborate("import MyProject\n#check MyProject.foo")
+
+  # A document named after an existing project file elaborates under that file's module,
+  # which Lean puts into generated names such as anonymous instances
+  lean.document("MyProject/Inst.lean")
+      .declaration_axioms("instance : Inhabited Nat := ⟨sorry⟩")
+  # => {"instInhabitedNat_myProject" => ["sorryAx"]}
 end
 ```
 

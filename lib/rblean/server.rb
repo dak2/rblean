@@ -100,40 +100,9 @@ module RbLean
       end
     end
 
-    def axioms(name, source, timeout: nil)
-      text = "#{source}\n"
-      # Not plain #print axioms: open namespaces shorten the names it prints (`open Classical` gives `choice`).
-      result = elaborate("#{text}set_option pp.fullNames true in #print axioms #{name}\n", timeout:)
-      printed = result.messages.select { |m| m.line == text.count("\n") + 1 }
-      error = printed.find(&:error?)
-      raise ArgumentError, error.text if error
-      # Not merged: under `open`, a name can resolve to several constants and Lean prints each.
-      raise ArgumentError, "#print axioms #{name} gave #{printed.size} results" unless printed.size == 1
+    def axioms(name, source, timeout: nil) = axioms_in(self, name, source, timeout)
 
-      printed.first.text[/: \[(.*)\]\z/m, 1].to_s.split(/,\s+/)
-    end
-
-    def declaration_axioms(source, timeout: nil)
-      text = "import Lean\n#{source}\n"
-      # Not checked in the run with the helper: an unfinished last command would report the helper's first token.
-      checked = elaborate(text, timeout:)
-      errors = checked.errors
-      # Not a Hash with the rest: Lean drops a declaration it cannot parse, so its sorry would go unseen.
-      raise SourceError, errors.map { |m| shift_up(m) } unless errors.empty?
-
-      result = elaborate("#{text}#{AXIOMS}\n#eval show Lean.Elab.Command.CommandElabM Unit from " \
-                         "do IO.println (← RbLeanAxioms.run #{text.count("\n")}).compress\n", timeout:)
-      last = result.source.count("\n")
-      error = result.errors.first
-      output = result.infos.find { |m| m.line == last }
-      raise Error, "axioms helper failed: #{error ? error.text : "no output"}" if error || output.nil?
-
-      # Not one entry per name: a macro used twice declares the same name in two scopes.
-      axioms = JSON.parse(output.text).each_with_object({}) { |(name, list), h| h[name] = h.fetch(name, []) | list }
-      # Not from the helper: an example never enters the environment, so only Lean's sorry warning shows it.
-      axioms["example"] = ["sorryAx"] if checked.warnings.any? { |m| example_sorry?(m, checked.source) }
-      axioms
-    end
+    def declaration_axioms(source, timeout: nil) = declaration_axioms_in(self, source, timeout)
 
     def eval(term, source, timeout: nil)
       # Not plain #eval of the Json: it pretty-prints and wraps long values.
@@ -198,6 +167,41 @@ module RbLean
     def closed? = @closed
 
     private
+
+    def axioms_in(target, name, source, timeout)
+      text = "#{source}\n"
+      # Not plain #print axioms: open namespaces shorten the names it prints (`open Classical` gives `choice`).
+      result = target.elaborate("#{text}set_option pp.fullNames true in #print axioms #{name}\n", timeout:)
+      printed = result.messages.select { |m| m.line == text.count("\n") + 1 }
+      error = printed.find(&:error?)
+      raise ArgumentError, error.text if error
+      # Not merged: under `open`, a name can resolve to several constants and Lean prints each.
+      raise ArgumentError, "#print axioms #{name} gave #{printed.size} results" unless printed.size == 1
+
+      printed.first.text[/: \[(.*)\]\z/m, 1].to_s.split(/,\s+/)
+    end
+
+    def declaration_axioms_in(target, source, timeout)
+      text = "import Lean\n#{source}\n"
+      # Not checked in the run with the helper: an unfinished last command would report the helper's first token.
+      checked = target.elaborate(text, timeout:)
+      errors = checked.errors
+      # Not a Hash with the rest: Lean drops a declaration it cannot parse, so its sorry would go unseen.
+      raise SourceError, errors.map { |m| shift_up(m) } unless errors.empty?
+
+      result = target.elaborate("#{text}#{AXIOMS}\n#eval show Lean.Elab.Command.CommandElabM Unit from " \
+                                "do IO.println (← RbLeanAxioms.run #{text.count("\n")}).compress\n", timeout:)
+      last = result.source.count("\n")
+      error = result.errors.first
+      output = result.infos.find { |m| m.line == last }
+      raise Error, "axioms helper failed: #{error ? error.text : "no output"}" if error || output.nil?
+
+      # Not one entry per name: a macro used twice declares the same name in two scopes.
+      axioms = JSON.parse(output.text).each_with_object({}) { |(name, list), h| h[name] = h.fetch(name, []) | list }
+      # Not from the helper: an example never enters the environment, so only Lean's sorry warning shows it.
+      axioms["example"] = ["sorryAx"] if checked.warnings.any? { |m| example_sorry?(m, checked.source) }
+      axioms
+    end
 
     def evaluate(source, action, timeout:, commands: "")
       # Not Lean.Data.Json alone, though eval needs no more: a document whose imports change restarts its worker.

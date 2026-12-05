@@ -2,6 +2,7 @@
 
 require_relative "../test_helper"
 require_relative "../support/fake_lean"
+require_relative "../support/lake_project"
 require "rblean/cli"
 require "stringio"
 
@@ -96,6 +97,19 @@ class CLITest < Minitest::Test
       File.write(file, "")
       assert_equal [0, "no declarations\n"], run_cli("axioms", file)[0, 2]
     end
+  end
+
+  def test_axioms_in_a_project_file
+    skip "lean not found" unless lean_available?
+
+    dir = File.join(LakeProject.path, "Demo")
+    FileUtils.mkdir_p(dir)
+    File.write(File.join(dir, "𝕜.lean"), "instance : Inhabited Nat := ⟨sorry⟩\n")
+    # Not -d: the project defaults to the working directory.
+    code, out, = Dir.chdir(LakeProject.path) { run_cli("axioms", "Demo/𝕜.lean") }
+    assert_equal [1, "instInhabitedNat_demo: sorryAx\n"], [code, out]
+  ensure
+    FileUtils.rm_rf(dir) if dir
   end
 
   def test_version

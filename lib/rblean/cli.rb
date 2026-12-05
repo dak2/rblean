@@ -87,7 +87,7 @@ module RbLean
       raise UsageError, "no such file: #{file}" unless File.file?(file)
 
       source = File.read(file, encoding: Encoding::UTF_8)
-      RbLean.start(project: @options[:dir]) do |lean|
+      RbLean.start(project: @options[:dir] || Dir.pwd) do |lean|
         # Not a scratch name: in a Lake project the file's own path decides its module.
         doc = lean.document(File.expand_path(file))
         result = doc.elaborate(source)
@@ -112,21 +112,23 @@ module RbLean
       raise UsageError, "no such file: #{file}" unless File.file?(file)
 
       source = File.read(file, encoding: Encoding::UTF_8)
-      RbLean.start(project: @options[:dir]) do |lean|
-        name ? print_axioms(lean, name, source) : print_declaration_axioms(lean, file, source)
+      RbLean.start(project: @options[:dir] || Dir.pwd) do |lean|
+        # Not a scratch name: the module name, which the file's path decides, goes into generated names.
+        doc = lean.document(File.expand_path(file))
+        name ? print_axioms(doc, name, source) : print_declaration_axioms(doc, file, source)
       end
     end
 
-    def print_axioms(lean, name, source)
-      axioms = lean.axioms(name, source)
+    def print_axioms(doc, name, source)
+      axioms = doc.axioms(name, source)
       @out.puts(axioms.empty? ? "no axioms" : axioms)
       EXIT_OK
     rescue ArgumentError => e
       raise UsageError, e.message
     end
 
-    def print_declaration_axioms(lean, file, source)
-      axioms = lean.declaration_axioms(source)
+    def print_declaration_axioms(doc, file, source)
+      axioms = doc.declaration_axioms(source)
       @out.puts("no declarations") if axioms.empty?
       axioms.each { |decl, list| @out.puts("#{decl}: #{list.empty? ? "no axioms" : list.join(", ")}") }
       axioms.values.any? { |list| list.include?("sorryAx") } ? EXIT_FAILED : EXIT_OK
