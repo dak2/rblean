@@ -37,6 +37,10 @@ module RbLean
       end
     end
 
+    def axioms(name, source, timeout: nil) = @server.__send__(:axioms_in, self, name, source, timeout)
+
+    def declaration_axioms(source, timeout: nil) = @server.__send__(:declaration_axioms_in, self, source, timeout)
+
     # Waits for a call already running on this document, so its didClose cannot overtake that call's text.
     def close
       locked(Internal::Deadline.after(nil)) do

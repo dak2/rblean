@@ -11,6 +11,8 @@ module RbLeanTestHelper
       FAKE_LSP_MODE=#{mode} exec #{RbConfig.ruby} #{FAKE_SERVER} "$@"
     SH
     File.chmod(0o755, path)
+    # Not lean alone: the CLI starts lake serve, which RbLean finds next to lean.
+    FileUtils.cp(path, File.join(dir, "lake"))
     @fake_dirs ||= []
     @fake_dirs << dir
     dir

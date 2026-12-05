@@ -20,4 +20,19 @@ class LakeIntegrationTest < Minitest::Test
       assert_equal ["\"world\""], r.infos.map(&:text)
     end
   end
+
+  def test_axioms_in_a_project_file
+    file = File.join(LakeProject.path, "Demo", "𝕜.lean")
+    source = "instance : Inhabited Nat := ⟨sorry⟩\n"
+    FileUtils.mkdir_p(File.dirname(file))
+    File.write(file, source)
+    RbLean.start(project: LakeProject.path) do |l|
+      doc = l.document(file)
+      # Not l.declaration_axioms: a scratch document is another module, so the instance gets another suffix.
+      assert_equal({ "instInhabitedNat_demo" => ["sorryAx"] }, doc.declaration_axioms(source))
+      assert_equal ["sorryAx"], doc.axioms("instInhabitedNat_demo", source)
+    end
+  ensure
+    FileUtils.rm_rf(File.dirname(file))
+  end
 end
