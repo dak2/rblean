@@ -2,7 +2,6 @@
 
 require "json"
 require "uri"
-require "logger"
 
 module RbLean
   class Server
@@ -41,8 +40,7 @@ module RbLean
       # Not only for project: elan shims read lean-toolchain from the working directory.
       @root = project ? File.expand_path(project.to_s) : Dir.pwd
       @timeout = timeout
-      @debug = ENV["RBLEAN_DEBUG"] == "1"
-      @logger = logger || (@debug ? Logger.new($stderr) : nil)
+      @logger = logger
       @lock = Mutex.new
       @closed = false
       @pid = Process.pid
@@ -60,7 +58,7 @@ module RbLean
                 end
       @process = Internal::ChildProcess.new(command, chdir: @root, logger: @logger)
       Server.register(self)
-      transport = Internal::Transport.new(@process.stdout, @process.stdin, logger: @logger, debug: @debug)
+      transport = Internal::Transport.new(@process.stdout, @process.stdin, logger: @logger)
       @protocol = Internal::Protocol.new(
         transport,
         on_notification: method(:handle_notification),

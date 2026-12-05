@@ -1,7 +1,7 @@
 module RbLean
   module Internal
     class Transport
-      def initialize: (untyped input, untyped output, ?logger: untyped, ?debug: bool) -> void
+      def initialize: (untyped input, untyped output, ?logger: untyped) -> void
       def write: (Hash[String, untyped] message) -> void
       def read: () -> Hash[String, untyped]?
     end
