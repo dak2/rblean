@@ -87,6 +87,8 @@ class CLITest < Minitest::Test
       assert_equal [0, "𝕜: propext, Classical.choice, Quot.sound\n𝓝: no axioms\n"], run_cli("axioms", file)[0, 2]
       File.write(file, "theorem 𝕜 : 1 = 2 := sorry\n")
       assert_equal [1, "𝕜: sorryAx\n"], run_cli("axioms", file)[0, 2]
+      File.write(file, "example : 1 = 2 := sorry\n")
+      assert_equal [1, "example: sorryAx\n"], run_cli("axioms", file)[0, 2]
       File.write(file, "theorem 𝕜 : 1 := 1\ntheorem 𝓝 : 2 := 2\n")
       code, _, err = run_cli("axioms", file)
       assert_equal 1, code

@@ -116,7 +116,8 @@ module RbLean
     def declaration_axioms(source, timeout: nil)
       text = "import Lean\n#{source}\n"
       # Not checked in the run with the helper: an unfinished last command would report the helper's first token.
-      errors = elaborate(text, timeout:).errors
+      checked = elaborate(text, timeout:)
+      errors = checked.errors
       # Not a Hash with the rest: Lean drops a declaration it cannot parse, so its sorry would go unseen.
       raise SourceError, errors.map { |m| shift_up(m) } unless errors.empty?
 
@@ -128,7 +129,10 @@ module RbLean
       raise Error, "axioms helper failed: #{error ? error.text : "no output"}" if error || output.nil?
 
       # Not one entry per name: a macro used twice declares the same name in two scopes.
-      JSON.parse(output.text).each_with_object({}) { |(name, axioms), h| h[name] = h.fetch(name, []) | axioms }
+      axioms = JSON.parse(output.text).each_with_object({}) { |(name, list), h| h[name] = h.fetch(name, []) | list }
+      # Not from the helper: an example never enters the environment, so only Lean's sorry warning shows it.
+      axioms["example"] = ["sorryAx"] if checked.warnings.any? { |m| example_sorry?(m, checked.source) }
+      axioms
     end
 
     def eval(term, source, timeout: nil)
@@ -209,6 +213,14 @@ module RbLean
       raise ArgumentError, output unless output.count("\n") == 1
 
       output
+    end
+
+    def example_sorry?(message, source)
+      start = message.span.start
+      stop = message.span.stop
+      # Not any sorry warning: Lean puts an example's on its `example` keyword, a named declaration's on its name.
+      message.text.start_with?("declaration uses `") && start.line == stop.line &&
+        source.lines[start.line - 1][start.column...stop.column] == "example"
     end
 
     def shift_up(message)

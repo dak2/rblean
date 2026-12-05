@@ -41,9 +41,11 @@ class AxiomsIntegrationTest < Minitest::Test
       assert_equal({
                      "𝕜.P" => [], "𝕜.P.mk" => [], "𝕜.P.x" => [], "𝕜.f" => [],
                      "𝕜.lem" => %w[propext Classical.choice Quot.sound], "𝕜.𝓝" => ["sorryAx"],
-                     "𝕜.commandMk" => [], "𝕜.byMacro" => ["sorryAx"]
+                     "𝕜.commandMk" => [], "𝕜.byMacro" => ["sorryAx"], "example" => ["sorryAx"]
                    }, l.declaration_axioms(source))
       assert_equal({}, l.declaration_axioms(""))
+      assert_equal({ "𝕜" => ["sorryAx"] }, l.declaration_axioms("example : True := trivial\ntheorem 𝕜 : 1 = 2 := sorry"))
+      assert_equal({ "example" => ["sorryAx"] }, l.declaration_axioms("@[simp] example : 1 = 2 := by\n  sorry"))
     end
   end
 
