@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/dak2/rblean/compare/v0.2.1...v0.2.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* list axioms under strict mode ([#57](https://github.com/dak2/rblean/issues/57)) ([b2e1c18](https://github.com/dak2/rblean/commit/b2e1c18a4bf111170fd40422fd72411974de8948))
+
 ## [0.2.1](https://github.com/dak2/rblean/compare/v0.2.0...v0.2.1) (2026-12-05)
 
 
