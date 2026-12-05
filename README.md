@@ -28,7 +28,7 @@ gem install rblean
 require "rblean"
 
 # Start a server and elaborate as often as you like. Lean is stopped when the block ends.
-RbLean.open do |lean|
+RbLean.start do |lean|
   r = lean.elaborate(<<~LEAN)
     theorem t (n : Nat) : n + 0 = n := by
       skip
@@ -103,7 +103,7 @@ report.success?                 # => true / false
 To import the modules of a Lake project, pass `project:` (run `lake build` there first).
 
 ```ruby
-RbLean.open(project: "path/to/lake-project") do |lean|
+RbLean.start(project: "path/to/lake-project") do |lean|
   lean.elaborate("import MyProject\n#check MyProject.foo")
 end
 ```

@@ -14,7 +14,7 @@ class AxiomsIntegrationTest < Minitest::Test
   end
 
   def test_axioms
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       assert_equal [], l.axioms("𝕜", "theorem 𝕜 : True := trivial")
       assert_equal %w[propext Classical.choice Quot.sound],
                    l.axioms(:lem, "open Classical\ntheorem lem (p : Prop) : p ∨ ¬p := em p\n")
@@ -37,7 +37,7 @@ class AxiomsIntegrationTest < Minitest::Test
       mk
       example : 1 = 2 := sorry
     LEAN
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       assert_equal({
                      "𝕜.P" => [], "𝕜.P.mk" => [], "𝕜.P.x" => [], "𝕜.f" => [],
                      "𝕜.lem" => %w[propext Classical.choice Quot.sound], "𝕜.𝓝" => ["sorryAx"],
@@ -48,7 +48,7 @@ class AxiomsIntegrationTest < Minitest::Test
   end
 
   def test_declaration_axioms_of_broken_source
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::SourceError) { l.declaration_axioms("theorem 𝕜 : 1 = 1 := by\n  exact (rfl") }
       assert_equal [[3, 0]], err.errors.map { |m| [m.line, m.column] }
       refute_includes err.message, "namespace"
@@ -68,13 +68,13 @@ class AxiomsIntegrationTest < Minitest::Test
     long = Array.new(3) { |i| "axiom_#{i}_#{"x" * 50}" }
     source = long.map { |a| "axiom #{a} : True\n" }.join +
              "theorem t : True ∧ True ∧ True := ⟨#{long.join(", ")}⟩\n"
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       assert_equal long.sort, l.axioms("t", source).sort
     end
   end
 
   def test_ambiguous_name
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       source = "open Classical\ntheorem em (p : Prop) : p ∨ ¬p := Classical.em p\n"
       err = assert_raises(ArgumentError) { l.axioms("em", source) }
       assert_includes err.message, "2 results"
@@ -83,7 +83,7 @@ class AxiomsIntegrationTest < Minitest::Test
   end
 
   def test_unknown_name
-    RbLean.open(timeout: 60) do |l|
+    RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.axioms("nope", "") }
       assert_includes err.message, "nope"
     end

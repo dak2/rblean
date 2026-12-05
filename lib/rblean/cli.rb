@@ -87,7 +87,7 @@ module RbLean
       raise UsageError, "no such file: #{file}" unless File.file?(file)
 
       source = File.read(file, encoding: Encoding::UTF_8)
-      RbLean.open(project: @options[:dir]) do |lean|
+      RbLean.start(project: @options[:dir]) do |lean|
         # Not a scratch name: in a Lake project the file's own path decides its module.
         doc = lean.document(File.expand_path(file))
         result = doc.elaborate(source)
@@ -112,7 +112,7 @@ module RbLean
       raise UsageError, "no such file: #{file}" unless File.file?(file)
 
       source = File.read(file, encoding: Encoding::UTF_8)
-      RbLean.open(project: @options[:dir]) do |lean|
+      RbLean.start(project: @options[:dir]) do |lean|
         name ? print_axioms(lean, name, source) : print_declaration_axioms(lean, file, source)
       end
     end

@@ -20,7 +20,7 @@ class LeanIntegrationTest < Minitest::Test
   end
 
   # Not a shared server: each test must leave no process behind.
-  def with_lean(**kw, &) = RbLean.open(timeout: 60, **kw, &)
+  def with_lean(**kw, &) = RbLean.start(timeout: 60, **kw, &)
 
   def test_goals
     with_lean do |l|
@@ -89,7 +89,7 @@ class LeanIntegrationTest < Minitest::Test
   end
 
   def test_closed
-    l = RbLean.open
+    l = RbLean.start
     l.elaborate(THEOREM)
     l.close
     assert_raises(RbLean::ClosedError) { l.elaborate("#eval 1") }
