@@ -49,6 +49,14 @@ class AxiomsIntegrationTest < Minitest::Test
     end
   end
 
+  def test_declaration_axioms_under_strict
+    RbLean.start(strict: true, timeout: 60) do |l|
+      assert_equal({ "𝕜" => ["sorryAx"], "example" => ["sorryAx"] },
+                   l.declaration_axioms("theorem 𝕜 : 1 = 2 := sorry\nexample : 1 = 2 := sorry"))
+      refute l.elaborate("theorem 𝕜 : 1 = 2 := sorry").success?
+    end
+  end
+
   def test_declaration_axioms_of_broken_source
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::SourceError) { l.declaration_axioms("theorem 𝕜 : 1 = 1 := by\n  exact (rfl") }
