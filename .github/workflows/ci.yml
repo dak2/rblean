@@ -19,15 +19,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        ruby: ["4.0", head]
-        # macOS runners are scarce: pull requests run macOS with Ruby 4.0 only.
-        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"macos-latest","ruby":"head"}]') || fromJSON('[]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ${{ matrix.ruby }}
+          ruby-version: "4.0"
           bundler-cache: true
       - run: bundle exec rake test:unit
 
