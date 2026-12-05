@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.0.4](https://github.com/dak2/rblean/compare/v0.0.3...v0.0.4) (2026-12-05)
+
+
+### Features
+
+* call a Lean function from Ruby ([#40](https://github.com/dak2/rblean/issues/40)) ([2dd5202](https://github.com/dak2/rblean/commit/2dd5202c5e12bdf7d033a3f4c750429b6e00abca))
+* map Lean structures and inductives to Ruby classes ([#42](https://github.com/dak2/rblean/issues/42)) ([6644e57](https://github.com/dak2/rblean/commit/6644e57d972a8f8d51b6097433ab46b001ced6dc))
+
+
+### Bug Fixes
+
+* raise on a panic in eval instead of a JSON parse error ([#39](https://github.com/dak2/rblean/issues/39)) ([a364c17](https://github.com/dak2/rblean/commit/a364c179a73412f60e430f2df75a60be16052747))
+
 ## [0.0.3](https://github.com/dak2/rblean/compare/v0.0.2...v0.0.3) (2026-12-04)
 
 
