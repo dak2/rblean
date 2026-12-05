@@ -180,12 +180,13 @@ module RbLean
     end
 
     def declaration_axioms_in(target, source, timeout)
-      text = "import Lean\n#{source}\n"
+      # Not under warningAsError: strict would turn the sorry warning this looks for into an error.
+      text = "import Lean\nset_option warningAsError false\n#{source}\n"
       # Not checked in the run with the helper: an unfinished last command would report the helper's first token.
       checked = target.elaborate(text, timeout:)
       errors = checked.errors
       # Not a Hash with the rest: Lean drops a declaration it cannot parse, so its sorry would go unseen.
-      raise SourceError, errors.map { |m| shift_up(m) } unless errors.empty?
+      raise SourceError, errors.map { |m| shift_up(m, 2) } unless errors.empty?
 
       result = target.elaborate("#{text}#{AXIOMS}\n#eval show Lean.Elab.Command.CommandElabM Unit from " \
                                 "do IO.println (← RbLeanAxioms.run #{text.count("\n")}).compress\n", timeout:)
@@ -225,9 +226,9 @@ module RbLean
         source.lines[start.line - 1][start.column...stop.column] == "example"
     end
 
-    def shift_up(message)
-      # Not line 0: an error in the header lands on the `import Lean` line put before the source.
-      shift = ->(pos) { pos.line > 1 ? pos.with(line: pos.line - 1) : Position.new(1, 0) }
+    def shift_up(message, lines)
+      # Not line 0: an error in the header lands on the lines put before the source.
+      shift = ->(pos) { pos.line > lines ? pos.with(line: pos.line - lines) : Position.new(1, 0) }
       message.with(span: Span.new(shift.(message.span.start), shift.(message.span.stop)))
     end
 
