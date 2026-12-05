@@ -70,7 +70,8 @@ module RbLean
       seconds = timeout || @timeout
       deadline = Internal::Deadline.after(seconds)
       text = source.to_s.dup.freeze
-      check_encoding!(text)
+      # Not sent as given: the JSON generator refuses non-ASCII bytes tagged US-ASCII.
+      utf8 = utf8_text(text)
       locked(deadline) do
         # Not sent once the deadline has passed while waiting: it would replace the text of the call that held the document.
         raise TimeoutError.new(name, seconds) if deadline.remaining&.zero?
@@ -78,7 +79,7 @@ module RbLean
 
         @server.__send__(:ensure_open!)
         # Not resent when unchanged: goals after elaborate would otherwise make Lean elaborate the same text again.
-        sync!(text, deadline) unless @opened && text == @text
+        sync!(utf8, deadline) unless @opened && utf8 == @text
         @server.protocol.request("textDocument/waitForDiagnostics",
                                  { "uri" => uri, "version" => @version }, timeout: deadline.remaining)
         yield text, deadline
@@ -112,9 +113,14 @@ module RbLean
       end
     end
 
-    def check_encoding!(text)
-      utf8 = text.encoding == Encoding::BINARY ? text.dup.force_encoding(Encoding::UTF_8) : text
+    # Checked like Batch: US-ASCII as UTF-8, and a source that can't become UTF-8 as an ArgumentError.
+    def utf8_text(text)
+      utf8 = [Encoding::BINARY, Encoding::US_ASCII].include?(text.encoding) ? text.dup.force_encoding(Encoding::UTF_8) : text
       raise ArgumentError, "source is not valid #{utf8.encoding}" unless utf8.valid_encoding?
+
+      utf8.encode(Encoding::UTF_8)
+    rescue EncodingError => e
+      raise ArgumentError, "source cannot be converted to UTF-8: #{e.message}"
     end
 
     def sync!(text, deadline)

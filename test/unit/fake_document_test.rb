@@ -118,6 +118,15 @@ class FakeDocumentTest < Minitest::Test
     end
   end
 
+  def test_us_ascii_source_is_read_as_utf8_and_unconvertible_is_rejected
+    open_fake do |s|
+      doc = s.document("A.lean")
+      assert doc.elaborate("-- 𝕜\n".b.force_encoding(Encoding::US_ASCII)).success?
+      assert_raises(ArgumentError) { doc.elaborate("\x81".b.force_encoding(Encoding::Windows_1252)) }
+      assert_equal [["textDocument/didOpen", 1]], sent(s, doc)
+    end
+  end
+
   class Interrupted < Exception; end
 
   def test_interrupted_change_is_sent_again
