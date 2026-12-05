@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1](https://github.com/dak2/rblean/compare/v0.2.0...v0.2.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* drop RBLEAN_DEBUG and the logger dependency ([#56](https://github.com/dak2/rblean/issues/56)) ([8e62ec5](https://github.com/dak2/rblean/commit/8e62ec59831715c46fbe09966df438e1edf37988))
+* list axioms of a file under its own module in the CLI ([#54](https://github.com/dak2/rblean/issues/54)) ([6edbe7d](https://github.com/dak2/rblean/commit/6edbe7db4787e3f6a083b38e3b07a85db357819b))
+* report sorry in an example from declaration_axioms ([#53](https://github.com/dak2/rblean/issues/53)) ([a27e51b](https://github.com/dak2/rblean/commit/a27e51b6b3f4bca4655add489040ea444f2a8e67))
+
 ## [0.2.0](https://github.com/dak2/rblean/compare/v0.1.0...v0.2.0) (2026-12-05)
 
 
