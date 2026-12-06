@@ -1,11 +1,11 @@
-# RbLean
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-    <img src="assets/logo.svg" alt="RbLean" width="160">
+    <img src="assets/logo.svg" alt="RbLean" width="240">
   </picture>
 </p>
+
+# RbLean
 
 Drive Lean from Ruby. RbLean talks LSP to the language server that ships with Lean (`lean --server`, or `lake serve` in a Lake project) and returns messages, tactic goals and type information as Ruby objects.
 
