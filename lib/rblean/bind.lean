@@ -7,7 +7,8 @@ def isCore (n : Name) : MetaM Bool := do
   return [`Init, `Std, `Lean, `Lake].contains env.header.moduleNames[idx.toNat]!.getRoot
 
 partial def tree (e : Expr) : StateRefT (Array Name) MetaM Json := do
-  let e := (← instantiateMVars e).cleanupAnnotations
+  -- Not the type as written: an abbrev such as `Kind × Nat` would hide the Prod from Ruby.
+  let e ← whnfR (← instantiateMVars e).cleanupAnnotations
   let .const n _ := e.getAppFn | throwError "{e} cannot be passed as JSON"
   let args ← e.getAppArgs.mapM tree
   if args.isEmpty && (← isInductive n) && !(← isCore n) && !(← get).contains n then

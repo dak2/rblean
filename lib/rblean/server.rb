@@ -131,8 +131,8 @@ module RbLean
         raise ArgumentError, "wrong number of arguments (given #{args.size}, expected #{arity})" if args.size != arity
 
         # Not Lean syntax built in Ruby: FromJson decodes each argument at the type Lean infers for it.
-        values = args.map do |a|
-          json = JSON.generate(bindings.encode(a), max_nesting: MAX_NESTING)
+        values = args.zip(info["params"]).map do |a, type|
+          json = JSON.generate(bindings.encode(a, type), max_nesting: MAX_NESTING)
           "(← IO.ofExcept (Lean.Json.parse #{lean_string(json)} >>= Lean.fromJson?))"
         end
         term = [name, *values].join(" ")
