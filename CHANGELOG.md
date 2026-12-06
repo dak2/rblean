@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/dak2/rblean/compare/v0.2.1...v0.3.0) (2026-12-06)
+
+
+### Features
+
+* take and return tuples of bind as flat arrays ([#60](https://github.com/dak2/rblean/issues/60)) ([4bcef35](https://github.com/dak2/rblean/commit/4bcef35d4f3e48097ffb8365d2d53727d13ef356))
+
+
+### Bug Fixes
+
+* list axioms under strict mode ([#57](https://github.com/dak2/rblean/issues/57)) ([b2e1c18](https://github.com/dak2/rblean/commit/b2e1c18a4bf111170fd40422fd72411974de8948))
+* pass Float through eval and bind without rounding ([#62](https://github.com/dak2/rblean/issues/62)) ([8a13bde](https://github.com/dak2/rblean/commit/8a13bde935b3142e901b3c6c459453450bcc7c86))
+* pass values nested up to 500 levels through eval and bind ([#59](https://github.com/dak2/rblean/issues/59)) ([a093837](https://github.com/dak2/rblean/commit/a093837da3e02703699f31be5314e11290b1156a))
+
 ## [0.2.1](https://github.com/dak2/rblean/compare/v0.2.0...v0.2.1) (2026-12-05)
 
 
