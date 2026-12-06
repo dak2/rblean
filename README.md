@@ -141,4 +141,4 @@ bundle exec steep check                     # type check
 
 ## License
 
-MIT
+[MIT](LICENSE.txt)
