@@ -51,7 +51,7 @@ class BindingsTest < Minitest::Test
   def test_encode_data_bound_elsewhere
     other = RbLean::Internal::Bindings.new
     other.define(TYPES) { |_| nil }
-    assert_raises(ArgumentError) { @bindings.encode(other["𝕜.Kind"]::Cls.new) }
+    assert_raises(ArgumentError) { @bindings.encode(other["𝕜.Kind"]::Cls.new, t("𝕜.Kind")) }
   end
 
   def test_round_trip_in_the_shapes_of_derived_to_json
@@ -59,7 +59,7 @@ class BindingsTest < Minitest::Test
                           @named.new(id: 1, label: nil))
     json = { "proc" => [["top", { "name" => { "n" => "𝓝", "k" => "mod" } }, { "tag" => 3 }],
                         { "id" => 1, "label" => nil }] }
-    assert_equal json, @bindings.encode(value)
+    assert_equal json, @bindings.encode(value, t("𝕜.Ty"))
     assert_equal value, @bindings.decode(json, t("𝕜.Ty"))
   end
 
@@ -69,6 +69,20 @@ class BindingsTest < Minitest::Test
 
   def test_decode_containers
     assert_equal [@ty::Top.new, nil], @bindings.decode(["top", nil], t("Prod", t("𝕜.Ty"), t("Option", t("Nat"))))
+  end
+
+  def test_triple_in_lean_notation
+    triple = t("Prod", t("Nat"), t("Prod", t("𝕜.Kind"), t("String")))
+    json = [1, ["mod", "𝓝"]]
+    assert_equal json, @bindings.encode([1, @kind::Mod.new, "𝓝"], triple)
+    assert_equal json, @bindings.encode([1, [@kind::Mod.new, "𝓝"]], triple)
+    assert_equal [1, @kind::Mod.new, "𝓝"], @bindings.decode(json, triple)
+  end
+
+  def test_pair_of_a_pair_stays_nested
+    pair = t("Prod", t("Prod", t("Nat"), t("Nat")), t("𝕜.Kind"))
+    assert_equal [[1, 2], "cls"], @bindings.encode([[1, 2], @kind::Cls.new], pair)
+    assert_equal [[1, 2], @kind::Cls.new], @bindings.decode([[1, 2], "cls"], pair)
   end
 
   def test_unexpected_json

@@ -88,6 +88,35 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_triple
+    source = <<~LEAN
+      inductive Kind where | cls | mod
+      def rotate : Nat × String × Kind → Kind × Nat × String
+        | (n, s, k) => (k, n, s)
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      kind = l.bind("Kind", source)
+      rotate = l.bind("rotate", source)
+      assert_equal [kind::Mod.new, 1, "𝓝"], rotate.([1, "𝓝", kind::Mod.new])
+      assert_equal [kind::Mod.new, 1, "𝓝"], rotate.([1, ["𝓝", kind::Mod.new]])
+    end
+  end
+
+  def test_abbrev
+    source = <<~LEAN
+      inductive Kind where | cls | mod
+      abbrev Pair := Kind × Nat
+      def swap : Pair → Nat × Kind
+        | (k, n) => (n, k)
+      def pair (n : Nat) : Pair := (.mod, n)
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      kind = l.bind("Kind", source)
+      assert_equal [1, kind::Cls.new], l.bind("swap", source).([kind::Cls.new, 1])
+      assert_equal [kind::Mod.new, 1], l.bind("pair", source).(1)
+    end
+  end
+
   def test_core_type
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.bind("Nat", "") }

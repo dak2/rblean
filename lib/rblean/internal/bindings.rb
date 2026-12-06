@@ -33,10 +33,16 @@ module RbLean
         failures
       end
 
-      def encode(value)
-        case value
-        when Array then value.map { |v| encode(v) }
-        when Data
+      def encode(value, type)
+        args = type["args"]
+        case [type["const"], value]
+        in ["List" | "Array", Array] then value.map { |v| encode(v, args[0]) }
+        in ["Option", _] then value.nil? ? nil : encode(value, args[0])
+        # Not only the nested pairs Lean's ToJson writes: `(a, b, c)` is `(a, (b, c))` in Lean, so both are taken.
+        in ["Prod", [a, *rest]] if rest.size > 1 && args[1]["const"] == "Prod"
+          [encode(a, args[0]), encode(rest, args[1])]
+        in ["Prod", [a, b]] then [encode(a, args[0]), encode(b, args[1])]
+        in [_, Data]
           raise ArgumentError, "#{value.inspect} is not bound on this source" unless @shapes.key?(value.class)
 
           encode_data(value)
@@ -52,7 +58,9 @@ module RbLean
         case name
         when "List", "Array" then json.map { |j| decode(j, args[0]) }
         when "Option" then json.nil? ? nil : decode(json, args[0])
-        when "Prod" then [decode(json[0], args[0]), decode(json[1], args[1])]
+        when "Prod"
+          rest = decode(json[1], args[1])
+          [decode(json[0], args[0]), *(args[1]["const"] == "Prod" ? rest : [rest])]
         else json
         end
       end
@@ -63,7 +71,7 @@ module RbLean
         if desc.key?("fields")
           keys = desc["fields"].map { |f| key(f["name"]) }
           klass = Data.define(*keys.map(&:to_sym))
-          shapes[klass] = [nil, keys]
+          shapes[klass] = [nil, keys, desc["fields"].map { |f| f["type"] }]
           return klass
         end
 
@@ -74,7 +82,7 @@ module RbLean
           keys = names.all? ? names : (1..names.size).map { |i| "_#{i}" }
           klass = keys.empty? ? Data.define : Data.define(*keys.map(&:to_sym))
           mod.const_set(constant(ctor["name"]), klass)
-          shapes[klass] = [ctor["name"], names.all? ? keys : nil]
+          shapes[klass] = [ctor["name"], names.all? ? keys : nil, ctor["fields"].map { |f| f["type"] }]
         end
         mod
       end
@@ -111,8 +119,8 @@ module RbLean
       def consts(type) = [type["const"], *type["args"].flat_map { |t| consts(t) }]
 
       def encode_data(value)
-        tag, keys = @shapes.fetch(value.class)
-        fields = value.to_h.values.map { |v| encode(v) }
+        tag, keys, types = @shapes.fetch(value.class)
+        fields = value.to_h.values.zip(types).map { |v, t| encode(v, t) }
         return keys.zip(fields).to_h unless tag
         return tag if fields.empty?
         return { tag => keys.zip(fields).to_h } if keys
