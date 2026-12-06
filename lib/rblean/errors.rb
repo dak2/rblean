@@ -59,5 +59,7 @@ module RbLean
     end
   end
 
+  class TermError < Error; end
+
   class CheckerUnavailable < Error; end
 end

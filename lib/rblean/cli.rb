@@ -123,7 +123,7 @@ module RbLean
       axioms = doc.axioms(name, source)
       @out.puts(axioms.empty? ? "no axioms" : axioms)
       EXIT_OK
-    rescue ArgumentError => e
+    rescue TermError => e
       raise UsageError, e.message
     end
 

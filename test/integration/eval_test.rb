@@ -71,16 +71,16 @@ class EvalIntegrationTest < Minitest::Test
 
   def test_error_on_a_later_line_of_the_term
     RbLean.start(timeout: 60) do |l|
-      err = assert_raises(ArgumentError) { l.eval("(1 +\n  𝕜)", "") }
+      err = assert_raises(RbLean::TermError) { l.eval("(1 +\n  𝕜)", "") }
       assert_includes err.message, "𝕜"
     end
   end
 
   def test_panic
     RbLean.start(timeout: 60) do |l|
-      err = assert_raises(ArgumentError) { l.eval('(panic! "𝕜" : Nat)', "") }
+      err = assert_raises(RbLean::TermError) { l.eval('(panic! "𝕜" : Nat)', "") }
       assert_includes err.message, "𝕜"
-      err = assert_raises(ArgumentError) { l.eval('(panic! "𝕜" : Nat)', "set_option stderrAsMessages false") }
+      err = assert_raises(RbLean::TermError) { l.eval('(panic! "𝕜" : Nat)', "set_option stderrAsMessages false") }
       assert_includes err.message, "𝕜"
     end
   end
@@ -99,7 +99,7 @@ class EvalIntegrationTest < Minitest::Test
 
   def test_term_without_to_json
     RbLean.start(timeout: 60) do |l|
-      err = assert_raises(ArgumentError) { l.eval("fun x : Nat => x", "") }
+      err = assert_raises(RbLean::TermError) { l.eval("fun x : Nat => x", "") }
       assert_includes err.message, "ToJson"
     end
   end
