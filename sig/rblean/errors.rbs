@@ -31,7 +31,7 @@ module RbLean
 
   class SourceError < Error
     attr_reader errors: Array[Message]
-    def initialize: (Array[Message] errors) -> void
+    def initialize: (Array[Message] errors, ?String? message) -> void
   end
 
   class CheckerUnavailable < Error
