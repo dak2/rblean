@@ -135,7 +135,7 @@ class BindIntegrationTest < Minitest::Test
 
   def test_core_type
     RbLean.start(timeout: 60) do |l|
-      err = assert_raises(ArgumentError) { l.bind("Nat", "") }
+      err = assert_raises(RbLean::TermError) { l.bind("Nat", "") }
       assert_includes err.message, "core"
       assert_equal 6, l.bind("Nat.gcd", "").(12, 18)
     end
@@ -149,7 +149,7 @@ class BindIntegrationTest < Minitest::Test
       def unbox (b : Box Nat) : Nat := b.x
     LEAN
     RbLean.start(timeout: 60) do |l|
-      err = assert_raises(ArgumentError) { l.bind("Box", source) }
+      err = assert_raises(RbLean::TermError) { l.bind("Box", source) }
       assert_includes err.message, "parameters"
       assert_equal 3, l.bind("unbox", source).({ "x" => 3 })
     end
@@ -166,7 +166,7 @@ class BindIntegrationTest < Minitest::Test
         x : Nat
     LEAN
     RbLean.start(timeout: 60) do |l|
-      assert_raises(ArgumentError) { l.bind("𝕜", source) }
+      assert_raises(RbLean::TermError) { l.bind("𝕜", source) }
       assert_equal "b", l.bind("next", source).("a")
       assert_equal l.bind("Pt", source).new(x: 1), l.bind("Pt", source).new(x: 1)
     end
@@ -183,20 +183,20 @@ class BindIntegrationTest < Minitest::Test
   def test_argument_of_another_type
     RbLean.start(timeout: 60) do |l|
       gcd = l.bind("Nat.gcd", "")
-      assert_raises(ArgumentError) { gcd.("𝕜", 18) }
+      assert_raises(RbLean::TermError) { gcd.("𝕜", 18) }
     end
   end
 
   def test_polymorphic_function
     RbLean.start(timeout: 60) do |l|
-      err = assert_raises(ArgumentError) { l.bind("List.length", "") }
+      err = assert_raises(RbLean::TermError) { l.bind("List.length", "") }
       assert_includes err.message, "polymorphic"
     end
   end
 
   def test_unknown_name
     RbLean.start(timeout: 60) do |l|
-      err = assert_raises(ArgumentError) { l.bind("𝕜", "") }
+      err = assert_raises(RbLean::TermError) { l.bind("𝕜", "") }
       assert_includes err.message, "𝕜"
     end
   end

@@ -34,6 +34,9 @@ module RbLean
     def initialize: (Array[Message] errors, ?String? message) -> void
   end
 
+  class TermError < Error
+  end
+
   class CheckerUnavailable < Error
   end
 end

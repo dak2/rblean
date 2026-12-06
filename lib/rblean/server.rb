@@ -183,9 +183,9 @@ module RbLean
       result = target.elaborate("#{text}set_option pp.fullNames true in #print axioms #{name}\n", timeout:)
       printed = result.messages.select { |m| m.line == text.count("\n") + 1 }
       error = printed.find(&:error?)
-      raise ArgumentError, error.text if error
+      raise TermError, error.text if error
       # Not merged: under `open`, a name can resolve to several constants and Lean prints each.
-      raise ArgumentError, "#print axioms #{name} gave #{printed.size} results" unless printed.size == 1
+      raise TermError, "#print axioms #{name} gave #{printed.size} results" unless printed.size == 1
 
       printed.first.text[/: \[(.*)\]\z/m, 1].to_s.split(/,\s+/)
     end
@@ -222,17 +222,17 @@ module RbLean
       result = elaborate("#{text}#{commands}\nset_option stderrAsMessages true in #eval #{action}\n", timeout:)
       printed = result.messages.select { |m| m.line >= text.count("\n") + 1 }
       error = printed.find(&:error?)
-      raise ArgumentError, error.text if error
+      raise TermError, error.text if error
 
       output = printed.find(&:info?)&.text
       unless output
-        # Not ArgumentError: the term never ran, as the source stopped Lean, such as with a misplaced import or #exit.
+        # Not TermError: the term never ran, as the source stopped Lean, such as with a misplaced import or #exit.
         body_line = "import Lean\n#{header}\n#{FLOAT}\n".count("\n") + 1
         errors = result.errors.map { |m| to_source(m, header, body_line) }
         raise SourceError.new(errors, errors.empty? ? "Lean stopped before the #eval" : nil)
       end
       # Not parsed unless it is only one line: #eval puts stderr, such as a panic's report, in the same message.
-      raise ArgumentError, output unless output.count("\n") == 1
+      raise TermError, output unless output.count("\n") == 1
 
       output
     end

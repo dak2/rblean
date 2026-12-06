@@ -30,7 +30,7 @@ module RbLean
           @shapes.merge!(shapes)
           @types[name] = types[name]
           @derived = derived
-        rescue ArgumentError => e
+        rescue TermError => e
           failures[name] = e
         end
         failures
@@ -98,7 +98,7 @@ module RbLean
 
       def constant(name)
         const = name[0].upcase + name[1..]
-        raise ArgumentError, "constructor #{name} cannot be a Ruby constant" unless const.match?(/\A[A-Z]\w*\z/)
+        raise TermError, "constructor #{name} cannot be a Ruby constant" unless const.match?(/\A[A-Z]\w*\z/)
 
         const
       end

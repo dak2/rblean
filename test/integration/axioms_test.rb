@@ -86,7 +86,7 @@ class AxiomsIntegrationTest < Minitest::Test
   def test_ambiguous_name
     RbLean.start(timeout: 60) do |l|
       source = "open Classical\ntheorem em (p : Prop) : p ∨ ¬p := Classical.em p\n"
-      err = assert_raises(ArgumentError) { l.axioms("em", source) }
+      err = assert_raises(RbLean::TermError) { l.axioms("em", source) }
       assert_includes err.message, "2 results"
       assert_equal %w[propext Classical.choice Quot.sound], l.axioms("_root_.em", source)
     end
@@ -94,7 +94,7 @@ class AxiomsIntegrationTest < Minitest::Test
 
   def test_unknown_name
     RbLean.start(timeout: 60) do |l|
-      err = assert_raises(ArgumentError) { l.axioms("nope", "") }
+      err = assert_raises(RbLean::TermError) { l.axioms("nope", "") }
       assert_includes err.message, "nope"
     end
   end
