@@ -8,6 +8,10 @@ module RbLean
     # Not Lean's default 200 ms report delay: it only avoids editor flicker.
     SERVER_ARGS = ["-Dserver.reportDelayMs=0"].freeze
     STRICT_ARGS = ["-DwarningAsError=true"].freeze
+    # Not JSON's default of 100: a recursive value nests a level or two per constructor.
+    # Not unlimited: Bindings recurses on Ruby's stack, so a deeper value would end in SystemStackError.
+    MAX_NESTING = 500
+    private_constant :MAX_NESTING
     BIND = File.read(File.join(__dir__, "bind.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :BIND
     AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
@@ -104,7 +108,7 @@ module RbLean
 
     def eval(term, source, timeout: nil)
       # Not plain #eval of the Json: it pretty-prints and wraps long values.
-      JSON.parse(evaluate(source, "IO.println (Lean.toJson (#{term})).compress", timeout:))
+      JSON.parse(evaluate(source, "IO.println (Lean.toJson (#{term})).compress", timeout:), max_nesting: MAX_NESTING)
     end
 
     def bind(name, source, timeout: nil)
@@ -128,11 +132,12 @@ module RbLean
 
         # Not Lean syntax built in Ruby: FromJson decodes each argument at the type Lean infers for it.
         values = args.map do |a|
-          "(← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(bindings.encode(a)))} >>= Lean.fromJson?))"
+          json = JSON.generate(bindings.encode(a), max_nesting: MAX_NESTING)
+          "(← IO.ofExcept (Lean.Json.parse #{lean_string(json)} >>= Lean.fromJson?))"
         end
         term = [name, *values].join(" ")
         json = evaluate(source, "do IO.println (Lean.toJson (#{term})).compress", timeout:, commands: bindings.derived)
-        bindings.decode(JSON.parse(json), info["result"])
+        bindings.decode(JSON.parse(json, max_nesting: MAX_NESTING), info["result"])
       end
     end
 

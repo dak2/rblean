@@ -76,6 +76,18 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_deep_value
+    source = <<~LEAN
+      inductive ℕ' where | zero | succ (n : ℕ')
+      def ℕ'.lift : ℕ' → ℕ' := .succ
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      n = l.bind("ℕ'", source)
+      deep = (1..200).reduce(n::Zero.new) { |v, _| n::Succ.new(v) }
+      assert_equal n::Succ.new(deep), l.bind("ℕ'.lift", source).(deep)
+    end
+  end
+
   def test_core_type
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.bind("Nat", "") }
