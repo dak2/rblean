@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "strscan"
 require "uri"
 
 module RbLean
@@ -16,6 +17,8 @@ module RbLean
     private_constant :BIND
     FLOAT = File.read(File.join(__dir__, "float.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :FLOAT
+    IDENT = /(?:«[^»]*»|[\p{L}\p{N}_'!?]+)/
+    private_constant :IDENT
     AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :AXIOMS
 
@@ -212,9 +215,11 @@ module RbLean
 
     def evaluate(source, action, timeout:, commands: "")
       # Not Lean.Data.Json alone, though eval needs no more: a document whose imports change restarts its worker.
-      text = "import Lean\n#{source}\n"
+      header, body = split_header(source.to_s)
+      # Not after the source: a ToJson the source derives would already hold Lean's Float instance.
+      text = "import Lean\n#{header}\n#{FLOAT}\n#{body}\n"
       # Not left to the source: with stderrAsMessages off, a panic's report would not reach the message.
-      result = elaborate("#{text}#{FLOAT}\n#{commands}\nset_option stderrAsMessages true in #eval #{action}\n", timeout:)
+      result = elaborate("#{text}#{commands}\nset_option stderrAsMessages true in #eval #{action}\n", timeout:)
       printed = result.messages.select { |m| m.line >= text.count("\n") + 1 }
       error = printed.find(&:error?)
       raise ArgumentError, error.text if error
@@ -224,6 +229,42 @@ module RbLean
       raise ArgumentError, output unless output.count("\n") == 1
 
       output
+    end
+
+    def split_header(source)
+      scanner = StringScanner.new(source)
+      stop = 0
+      loop do
+        skip_blank(scanner)
+        break unless scanner.skip(/import(?![\p{L}\p{N}_'!?])/)
+
+        skip_blank(scanner)
+        break unless scanner.skip(/#{IDENT}(?:\.#{IDENT})*/o)
+
+        stop = scanner.pos
+      end
+      [source.byteslice(0, stop), source.byteslice(stop..)]
+    end
+
+    def skip_blank(scanner)
+      loop do
+        scanner.skip(/\s+/)
+        if scanner.skip(/--[^\n]*/) then next
+        # Not a doc comment: `/--` and `/-!` start a command, so the header ends before them.
+        elsif scanner.skip(%r{/-(?![-!])}) then skip_comment(scanner)
+        else break
+        end
+      end
+    end
+
+    def skip_comment(scanner)
+      depth = 1
+      while depth.positive?
+        # Not left where it stopped: what follows an unclosed comment is still inside it.
+        return scanner.terminate unless scanner.scan_until(%r{/-|-/})
+
+        depth += scanner.matched == "/-" ? 1 : -1
+      end
     end
 
     def example_sorry?(message, source)

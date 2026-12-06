@@ -6,6 +6,7 @@ target :lib do
 
   library "open3"
   library "json"
+  library "strscan"
   library "tmpdir"
   library "optparse"
 

@@ -31,6 +31,20 @@ class EvalIntegrationTest < Minitest::Test
     end
   end
 
+  def test_float_in_a_type_the_source_derives
+    source = <<~LEAN
+      /- 𝕜 -/ import /- 𝕜 -/ Lean -- 𝕜
+      import -- 𝕜
+        Lean.Data.Json
+      structure 𝓝 where
+        x : Float
+      deriving Lean.ToJson
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal({ "x" => 1e-7 }, l.eval("({ x := 1e-7 } : 𝓝)", source))
+    end
+  end
+
   def test_deep_value
     nested = ->(depth) { "(List.range #{depth}).foldl (fun j _ => Lean.Json.arr #[j]) .null" }
     with_max_nesting(5) do
