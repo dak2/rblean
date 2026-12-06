@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/dak2/rblean/compare/v0.3.0...v0.3.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* keep Float exact in types the eval source derives ToJson for ([#63](https://github.com/dak2/rblean/issues/63)) ([bea6bbd](https://github.com/dak2/rblean/commit/bea6bbd9f3d1f58d8da3e1e38dd4d858fad0bf22))
+* raise SourceError when the eval source stops Lean before the #eval ([#64](https://github.com/dak2/rblean/issues/64)) ([6503f9f](https://github.com/dak2/rblean/commit/6503f9fbd7f46c9781c7045dbcc5c1fbcfb0e02c))
+
 ## [0.3.0](https://github.com/dak2/rblean/compare/v0.2.1...v0.3.0) (2026-12-06)
 
 
