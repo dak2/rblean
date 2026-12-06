@@ -53,9 +53,9 @@ module RbLean
   class SourceError < Error
     attr_reader :errors
 
-    def initialize(errors)
+    def initialize(errors, message = nil)
       @errors = errors.freeze
-      super(errors.map { |m| "#{m.line}:#{m.column}: #{m.text}" }.join("\n"))
+      super(message || errors.map { |m| "#{m.line}:#{m.column}: #{m.text}" }.join("\n"))
     end
   end
 

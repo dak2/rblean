@@ -85,6 +85,18 @@ class EvalIntegrationTest < Minitest::Test
     end
   end
 
+  def test_source_that_stops_lean
+    RbLean.start(timeout: 60) do |l|
+      err = assert_raises(RbLean::SourceError) { l.eval("1", "def 𝕜 := 1\nimport Lean") }
+      assert_equal [[2, 0]], err.errors.map { [_1.line, _1.column] }
+      source = "import Lean /- 𝕜 -/ def 𝕜 := 1 import Lean"
+      err = assert_raises(RbLean::SourceError) { l.eval("1", source) }
+      assert_equal [[1, source.rindex("import")]], err.errors.map { [_1.line, _1.column] }
+      err = assert_raises(RbLean::SourceError) { l.eval("1", "#exit") }
+      assert_empty err.errors
+    end
+  end
+
   def test_term_without_to_json
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(ArgumentError) { l.eval("fun x : Nat => x", "") }

@@ -224,7 +224,13 @@ module RbLean
       error = printed.find(&:error?)
       raise ArgumentError, error.text if error
 
-      output = printed.find(&:info?).text
+      output = printed.find(&:info?)&.text
+      unless output
+        # Not ArgumentError: the term never ran, as the source stopped Lean, such as with a misplaced import or #exit.
+        body_line = "import Lean\n#{header}\n#{FLOAT}\n".count("\n") + 1
+        errors = result.errors.map { |m| to_source(m, header, body_line) }
+        raise SourceError.new(errors, errors.empty? ? "Lean stopped before the #eval" : nil)
+      end
       # Not parsed unless it is only one line: #eval puts stderr, such as a panic's report, in the same message.
       raise ArgumentError, output unless output.count("\n") == 1
 
@@ -273,6 +279,20 @@ module RbLean
       # Not any sorry warning: Lean puts an example's on its `example` keyword, a named declaration's on its name.
       message.text.start_with?("declaration uses `") && start.line == stop.line &&
         source.lines[start.line - 1][start.column...stop.column] == "example"
+    end
+
+    def to_source(message, header, body_line)
+      last = header.count("\n") + 2
+      width = header.split("\n", -1).last.to_s.length
+      map = lambda do |pos|
+        if pos.line >= body_line
+          # Not the column as is on the body's first line: in the source it follows the header's last line.
+          Position.new(pos.line - body_line + last - 1, pos.line == body_line ? pos.column + width : pos.column)
+        elsif pos.line.between?(2, last) then pos.with(line: pos.line - 1)
+        else Position.new(1, 0)
+        end
+      end
+      message.with(span: Span.new(map.(message.span.start), map.(message.span.stop)))
     end
 
     def shift_up(message, lines)
