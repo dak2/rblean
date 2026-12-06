@@ -3,6 +3,9 @@
 module RbLean
   module Internal
     class Bindings
+      NON_FINITE = { "NaN" => Float::NAN, "Infinity" => Float::INFINITY, "-Infinity" => -Float::INFINITY }.freeze
+      private_constant :NON_FINITE
+
       attr_reader :derived
 
       def initialize
@@ -42,6 +45,8 @@ module RbLean
         in ["Prod", [a, *rest]] if rest.size > 1 && args[1]["const"] == "Prod"
           [encode(a, args[0]), encode(rest, args[1])]
         in ["Prod", [a, b]] then [encode(a, args[0]), encode(b, args[1])]
+        # Not left to JSON.generate: it has no NaN or Infinity, and Lean's FromJson takes them as these strings.
+        in ["Float", Float] unless value.finite? then value.to_s
         in [_, Data]
           raise ArgumentError, "#{value.inspect} is not bound on this source" unless @shapes.key?(value.class)
 
@@ -58,6 +63,7 @@ module RbLean
         case name
         when "List", "Array" then json.map { |j| decode(j, args[0]) }
         when "Option" then json.nil? ? nil : decode(json, args[0])
+        when "Float" then NON_FINITE.fetch(json, json)
         when "Prod"
           rest = decode(json[1], args[1])
           [decode(json[0], args[0]), *(args[1]["const"] == "Prod" ? rest : [rest])]

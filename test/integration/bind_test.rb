@@ -41,6 +41,17 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_float
+    source = <<~LEAN
+      def 𝕜 (xs : List Float) : List Float := xs.map (· / 3)
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      xs = [0.1, 1e-7, 3.0, -5e-324, Float::INFINITY, -Float::INFINITY]
+      assert_equal xs.map { [_1 / 3, Float] }, l.bind("𝕜", source).(xs).map { [_1, _1.class] }
+      assert_predicate l.bind("𝕜", source).([Float::NAN]).first, :nan?
+    end
+  end
+
   def test_types
     RbLean.start(timeout: 60) do |l|
       ty = l.bind("𝕜.Ty", TYPES)
