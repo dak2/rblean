@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/dak2/rblean/compare/v0.3.1...v0.4.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* raise TermError when Lean rejects the term in eval, bind and axioms ([#68](https://github.com/dak2/rblean/issues/68))
+
+### Features
+
+* raise TermError when Lean rejects the term in eval, bind and axioms ([#68](https://github.com/dak2/rblean/issues/68)) ([da5839b](https://github.com/dak2/rblean/commit/da5839b5608e25c9b21d2a3c86703fbf5d95fb43))
+
 ## [0.3.1](https://github.com/dak2/rblean/compare/v0.3.0...v0.3.1) (2026-12-06)
 
 
