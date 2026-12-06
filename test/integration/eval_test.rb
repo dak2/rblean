@@ -19,6 +19,7 @@ class EvalIntegrationTest < Minitest::Test
       assert_equal 2**70, l.eval("2 ^ 70", "")
       assert_equal [[1, 2], "𝕜\n"], l.eval('([1, 2], "𝕜\n")', "")
       assert_nil l.eval("(none : Option Nat)", "")
+      assert_equal (1..400).reduce(nil) { |j, _| [j] }, l.eval("(List.range 400).foldl (fun j _ => Lean.Json.arr #[j]) .null", "")
     end
   end
 
