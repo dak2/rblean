@@ -81,10 +81,15 @@ class BindIntegrationTest < Minitest::Test
       inductive ℕ' where | zero | succ (n : ℕ')
       def ℕ'.lift : ℕ' → ℕ' := .succ
     LEAN
-    RbLean.start(timeout: 60) do |l|
-      n = l.bind("ℕ'", source)
-      deep = (1..200).reduce(n::Zero.new) { |v, _| n::Succ.new(v) }
-      assert_equal n::Succ.new(deep), l.bind("ℕ'.lift", source).(deep)
+    with_max_nesting(5) do
+      RbLean.start(timeout: 60) do |l|
+        n = l.bind("ℕ'", source)
+        lift = l.bind("ℕ'.lift", source)
+        one = n::Succ.new(n::Zero.new)
+        assert_equal n::Succ.new(one), lift.(one)
+        assert_raises(JSON::NestingError) { lift.(n::Succ.new(one)) }
+        assert_raises(JSON::NestingError) { lift.(n::Succ.new(n::Succ.new(one))) }
+      end
     end
   end
 

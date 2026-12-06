@@ -54,4 +54,21 @@ module RbLeanTestHelper
   ensure
     saved&.each { |k, v| ENV[k] = v }
   end
+
+  # Not real depths: values past the default limit would make tests slow.
+  def with_max_nesting(limit)
+    saved = RbLean::Server.const_get(:MAX_NESTING)
+    swap_max_nesting(limit)
+    yield
+  ensure
+    swap_max_nesting(saved)
+  end
+
+  private
+
+  def swap_max_nesting(limit)
+    RbLean::Server.send(:remove_const, :MAX_NESTING)
+    RbLean::Server.const_set(:MAX_NESTING, limit)
+    RbLean::Server.send(:private_constant, :MAX_NESTING)
+  end
 end
