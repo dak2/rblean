@@ -1,0 +1,5 @@
+name = "SteepSub"
+defaultTargets = ["SteepSub"]
+
+[[lean_lib]]
+name = "SteepSub"
