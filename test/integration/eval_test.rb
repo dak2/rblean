@@ -22,6 +22,15 @@ class EvalIntegrationTest < Minitest::Test
     end
   end
 
+  def test_float
+    RbLean.start(timeout: 60) do |l|
+      values = l.eval("[1.0, 0.1, 1e-7, -2.5, 1.7976931348623157e308, 5e-324, 0.0]", "")
+      assert_equal [[1.0, Float], [0.1, Float], [1e-7, Float], [-2.5, Float], [1.7976931348623157e308, Float],
+                    [5e-324, Float], [0.0, Float]], values.map { [_1, _1.class] }
+      assert_equal [[1, Integer], [1.0, Float]], l.eval("(1, 1.0)", "").map { [_1, _1.class] }
+    end
+  end
+
   def test_deep_value
     nested = ->(depth) { "(List.range #{depth}).foldl (fun j _ => Lean.Json.arr #[j]) .null" }
     with_max_nesting(5) do

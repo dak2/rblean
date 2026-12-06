@@ -14,6 +14,8 @@ module RbLean
     private_constant :MAX_NESTING
     BIND = File.read(File.join(__dir__, "bind.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :BIND
+    FLOAT = File.read(File.join(__dir__, "float.lean"), encoding: Encoding::UTF_8).freeze
+    private_constant :FLOAT
     AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :AXIOMS
 
@@ -108,7 +110,8 @@ module RbLean
 
     def eval(term, source, timeout: nil)
       # Not plain #eval of the Json: it pretty-prints and wraps long values.
-      JSON.parse(evaluate(source, "IO.println (Lean.toJson (#{term})).compress", timeout:), max_nesting: MAX_NESTING)
+      JSON.parse(evaluate(source, "IO.println (RbLeanFloat.render (Lean.toJson (#{term})))", timeout:),
+                 max_nesting: MAX_NESTING)
     end
 
     def bind(name, source, timeout: nil)
@@ -136,7 +139,7 @@ module RbLean
           "(← IO.ofExcept (Lean.Json.parse #{lean_string(json)} >>= Lean.fromJson?))"
         end
         term = [name, *values].join(" ")
-        json = evaluate(source, "do IO.println (Lean.toJson (#{term})).compress", timeout:, commands: bindings.derived)
+        json = evaluate(source, "do IO.println (RbLeanFloat.render (Lean.toJson (#{term})))", timeout:, commands: bindings.derived)
         bindings.decode(JSON.parse(json, max_nesting: MAX_NESTING), info["result"])
       end
     end
@@ -211,7 +214,7 @@ module RbLean
       # Not Lean.Data.Json alone, though eval needs no more: a document whose imports change restarts its worker.
       text = "import Lean\n#{source}\n"
       # Not left to the source: with stderrAsMessages off, a panic's report would not reach the message.
-      result = elaborate("#{text}#{commands}\nset_option stderrAsMessages true in #eval #{action}\n", timeout:)
+      result = elaborate("#{text}#{FLOAT}\n#{commands}\nset_option stderrAsMessages true in #eval #{action}\n", timeout:)
       printed = result.messages.select { |m| m.line >= text.count("\n") + 1 }
       error = printed.find(&:error?)
       raise ArgumentError, error.text if error
