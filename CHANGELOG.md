@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/dak2/rblean/compare/v0.4.0...v0.4.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* raise SourceError when the eval source fails where the term depends on it ([#72](https://github.com/dak2/rblean/issues/72)) ([7fcb311](https://github.com/dak2/rblean/commit/7fcb3112a34cbbe36546bab5d1909ad962634512))
+
 ## [0.4.0](https://github.com/dak2/rblean/compare/v0.3.1...v0.4.0) (2026-12-06)
 
 
