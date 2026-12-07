@@ -13,6 +13,8 @@ module RbLean
     # Not unlimited: Bindings recurses on Ruby's stack, so a deeper value would end in SystemStackError.
     MAX_NESTING = 500
     private_constant :MAX_NESTING
+    SORRY_ABORT = "depends on the 'sorry' axiom"
+    private_constant :SORRY_ABORT
     BIND = File.read(File.join(__dir__, "bind.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :BIND
     FLOAT = File.read(File.join(__dir__, "float.lean"), encoding: Encoding::UTF_8).freeze
@@ -220,15 +222,21 @@ module RbLean
       text = "import Lean\n#{header}\n#{FLOAT}\n#{body}\n"
       # Not left to the source: with stderrAsMessages off, a panic's report would not reach the message.
       result = elaborate("#{text}#{commands}\nset_option stderrAsMessages true in #eval #{action}\n", timeout:)
-      printed = result.messages.select { |m| m.line >= text.count("\n") + 1 }
+      first = text.count("\n") + 1
+      printed = result.messages.select { |m| m.line >= first }
+      body_line = "import Lean\n#{header}\n#{FLOAT}\n".count("\n") + 1
+      errors = result.errors.select { |m| m.line < first }.map { |m| to_source(m, header, body_line) }
       error = printed.find(&:error?)
-      raise TermError, error.text if error
+      if error
+        # Not TermError: Lean puts sorry in place of what the source failed to elaborate, so the term only reports sorry.
+        raise SourceError, errors if error.text.include?(SORRY_ABORT) && !errors.empty?
+
+        raise TermError, error.text
+      end
 
       output = printed.find(&:info?)&.text
       unless output
         # Not TermError: the term never ran, as the source stopped Lean, such as with a misplaced import or #exit.
-        body_line = "import Lean\n#{header}\n#{FLOAT}\n".count("\n") + 1
-        errors = result.errors.map { |m| to_source(m, header, body_line) }
         raise SourceError.new(errors, errors.empty? ? "Lean stopped before the #eval" : nil)
       end
       # Not parsed unless it is only one line: #eval puts stderr, such as a panic's report, in the same message.

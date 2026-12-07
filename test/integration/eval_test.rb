@@ -97,6 +97,24 @@ class EvalIntegrationTest < Minitest::Test
     end
   end
 
+  def test_source_with_an_error_the_term_depends_on
+    RbLean.start(timeout: 60) do |l|
+      source = "import Lean\ndef 𝕜 (n : Nat) : Nat := n + \"𝓝\"\ntheorem t : 1 = 2 := by simp"
+      err = assert_raises(RbLean::SourceError) { l.eval("𝕜 1", source) }
+      assert_equal [[2, 25], [3, 21]], err.errors.map { [_1.line, _1.column] }
+      assert_equal 1, l.eval("1", source)
+      err = assert_raises(RbLean::TermError) { l.eval("𝓝", source) }
+      assert_includes err.message, "𝓝"
+    end
+  end
+
+  def test_term_with_sorry
+    RbLean.start(timeout: 60) do |l|
+      err = assert_raises(RbLean::TermError) { l.eval("𝕜", "def 𝕜 : Nat := sorry") }
+      assert_includes err.message, "sorry"
+    end
+  end
+
   def test_term_without_to_json
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::TermError) { l.eval("fun x : Nat => x", "") }

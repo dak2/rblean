@@ -187,6 +187,14 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_function_whose_source_has_an_error
+    RbLean.start(timeout: 60) do |l|
+      f = l.bind("𝕜", "def 𝕜 (n : Nat) : Nat := n + \"𝓝\"")
+      err = assert_raises(RbLean::SourceError) { f.(1) }
+      assert_equal [[1, 25]], err.errors.map { [_1.line, _1.column] }
+    end
+  end
+
   def test_polymorphic_function
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::TermError) { l.bind("List.length", "") }
