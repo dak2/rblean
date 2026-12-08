@@ -115,8 +115,8 @@ module RbLean
 
     def eval(term, source, timeout: nil)
       # Not plain #eval of the Json: it pretty-prints and wraps long values.
-      JSON.parse(evaluate(source, "IO.println (RbLeanFloat.render (Lean.toJson (#{term})))", timeout:),
-                 max_nesting: MAX_NESTING)
+      output = timed("eval") { evaluate(source, "IO.println (RbLeanFloat.render (Lean.toJson (#{term})))", timeout:) }
+      JSON.parse(output, max_nesting: MAX_NESTING)
     end
 
     def bind(name, source, timeout: nil)
@@ -125,9 +125,11 @@ module RbLean
       # Not @lock: elaborating takes it to replace a timed-out scratch document.
       bindings, info = @bind_lock.synchronize do
         bindings = @bindings[source.to_s] ||= Internal::Bindings.new
-        info = JSON.parse(evaluate(source, action, timeout:, commands: "#{bindings.derived}\n#{BIND}"))
+        info = JSON.parse(timed("bind") { evaluate(source, action, timeout:, commands: "#{bindings.derived}\n#{BIND}") })
         # Not kept when Lean rejects a deriving: every later bind on this source would fail on it.
-        failures = bindings.define(info["types"]) { |derived| evaluate(source, "IO.println 0", timeout:, commands: derived) }
+        failures = bindings.define(info["types"]) do |derived|
+          timed("bind") { evaluate(source, "IO.println 0", timeout:, commands: derived) }
+        end
         raise failures[info["type"]] if failures.key?(info["type"])
 
         [bindings, info]
@@ -144,7 +146,9 @@ module RbLean
           "(← IO.ofExcept (Lean.Json.parse #{lean_string(json)} >>= Lean.fromJson?))"
         end
         term = [name, *values].join(" ")
-        json = evaluate(source, "do IO.println (RbLeanFloat.render (Lean.toJson (#{term})))", timeout:, commands: bindings.derived)
+        json = timed(name.to_s) do
+          evaluate(source, "do IO.println (RbLeanFloat.render (Lean.toJson (#{term})))", timeout:, commands: bindings.derived)
+        end
         bindings.decode(JSON.parse(json, max_nesting: MAX_NESTING), info["result"])
       end
     end
@@ -179,7 +183,20 @@ module RbLean
 
     private
 
-    def axioms_in(target, name, source, timeout)
+    def axioms_in(target, name, source, timeout) = timed("axioms") { print_axioms(target, name, source, timeout) }
+
+    def declaration_axioms_in(target, source, timeout)
+      timed("declaration_axioms") { find_declaration_axioms(target, source, timeout) }
+    end
+
+    # Not left to elaborate: its TimeoutError names elaborate, which the caller never called.
+    def timed(method_name)
+      yield
+    rescue TimeoutError => e
+      raise TimeoutError.new(method_name, e.seconds)
+    end
+
+    def print_axioms(target, name, source, timeout)
       text = "#{source}\n"
       # Not plain #print axioms: open namespaces shorten the names it prints (`open Classical` gives `choice`).
       result = target.elaborate("#{text}set_option pp.fullNames true in #print axioms #{name}\n", timeout:)
@@ -192,7 +209,7 @@ module RbLean
       printed.first.text[/: \[(.*)\]\z/m, 1].to_s.split(/,\s+/)
     end
 
-    def declaration_axioms_in(target, source, timeout)
+    def find_declaration_axioms(target, source, timeout)
       # Not under warningAsError: strict would turn the sorry warning this looks for into an error.
       text = "import Lean\nset_option warningAsError false\n#{source}\n"
       # Not checked in the run with the helper: an unfinished last command would report the helper's first token.

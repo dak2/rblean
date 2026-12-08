@@ -92,6 +92,15 @@ class AxiomsIntegrationTest < Minitest::Test
     end
   end
 
+  def test_timeout
+    RbLean.start(timeout: 60) do |l|
+      slow = "#eval IO.sleep 5000\ntheorem 𝕜 : True := trivial"
+      assert_equal "axioms", assert_raises(RbLean::TimeoutError) { l.axioms("𝕜", slow, timeout: 0.5) }.method_name
+      assert_equal "declaration_axioms",
+                   assert_raises(RbLean::TimeoutError) { l.declaration_axioms(slow, timeout: 0.5) }.method_name
+    end
+  end
+
   def test_unknown_name
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::TermError) { l.axioms("nope", "") }
