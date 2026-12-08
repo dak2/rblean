@@ -50,7 +50,7 @@ module RbLean
         in [_, Data]
           raise ArgumentError, "#{value.inspect} is not bound on this source" unless @shapes.key?(value.class)
 
-          encode_data(value)
+          encode_data(value, args)
         else value
         end
       end
@@ -58,7 +58,7 @@ module RbLean
       def decode(json, type)
         name = type["const"]
         args = type["args"]
-        return decode_bound(json, name) if @types.key?(name)
+        return decode_bound(json, name, args) if @types.key?(name)
 
         case name
         when "List", "Array" then json.map { |j| decode(j, args[0]) }
@@ -122,11 +122,18 @@ module RbLean
         fields.flat_map { |f| consts(f["type"]) }
       end
 
-      def consts(type) = [type["const"], *type["args"].flat_map { |t| consts(t) }]
+      def consts(type) = type.key?("param") ? [] : [type["const"], *type["args"].flat_map { |t| consts(t) }]
 
-      def encode_data(value)
+      # Not resolved when the type is bound: its fields name its parameters, which only a use such as `Box Nat` fills.
+      def instantiate(type, args)
+        return args.fetch(type["param"]) if type.key?("param")
+
+        { "const" => type["const"], "args" => type["args"].map { |t| instantiate(t, args) } }
+      end
+
+      def encode_data(value, args)
         tag, keys, types = @shapes.fetch(value.class)
-        fields = value.to_h.values.zip(types).map { |v, t| encode(v, t) }
+        fields = value.to_h.values.zip(types).map { |v, t| encode(v, instantiate(t, args)) }
         return keys.zip(fields).to_h unless tag
         return tag if fields.empty?
         return { tag => keys.zip(fields).to_h } if keys
@@ -135,13 +142,13 @@ module RbLean
         { tag => fields }
       end
 
-      def decode_bound(json, name)
+      def decode_bound(json, name, args)
         desc = @types[name]
         klass = @classes[name]
         if desc.key?("fields")
           raise Error, "expected an object for #{name}, got #{json.inspect}" unless json.is_a?(Hash)
 
-          return klass.new(**desc["fields"].to_h { |f| [key(f["name"]).to_sym, decode(json[key(f["name"])], f["type"])] })
+          return klass.new(**desc["fields"].to_h { |f| [key(f["name"]).to_sym, decode(json[key(f["name"])], instantiate(f["type"], args))] })
         end
 
         tag, payload = json.is_a?(Hash) && json.size == 1 ? json.first : [json, nil]
@@ -154,7 +161,7 @@ module RbLean
                  elsif fields.size == 1 then [payload]
                  else payload
                  end
-        klass.const_get(constant(tag)).new(*values.zip(fields).map { |v, f| decode(v, f["type"]) })
+        klass.const_get(constant(tag)).new(*values.zip(fields).map { |v, f| decode(v, instantiate(f["type"], args)) })
       end
     end
   end

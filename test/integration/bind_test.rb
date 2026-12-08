@@ -143,15 +143,31 @@ class BindIntegrationTest < Minitest::Test
 
   def test_type_with_parameters
     source = <<~LEAN
-      structure Box (α : Type) where
+      inductive Kind where | cls | mod
+      structure Box (α : Type u) where
         x : α
-      deriving Lean.ToJson, Lean.FromJson
-      def unbox (b : Box Nat) : Nat := b.x
+      structure Pair (α β : Type) extends Box α where
+        y : β
+      inductive Tree (α : Type) where
+        | leaf
+        | node (l : Tree α) (v : α) (r : Tree α)
+      def swap (p : Pair Nat String) : Pair String Nat := { x := p.y, y := p.x }
+      def boxed : Tree Kind → Tree (Box Kind)
+        | .leaf => .leaf
+        | .node l v r => .node (boxed l) ⟨v⟩ (boxed r)
+      inductive Vec (α : Type) : Nat → Type where
+        | nil : Vec α 0
     LEAN
     RbLean.start(timeout: 60) do |l|
-      err = assert_raises(RbLean::TermError) { l.bind("Box", source) }
-      assert_includes err.message, "parameters"
-      assert_equal 3, l.bind("unbox", source).({ "x" => 3 })
+      pair = l.bind("Pair", source)
+      assert_equal pair.new(x: "𝕜", y: 1), l.bind("swap", source).(pair.new(x: 1, y: "𝕜"))
+      assert_equal pair.new(x: "𝕜", y: 1), l.bind("swap", source).({ "x" => 1, "y" => "𝕜" })
+      tree = l.bind("Tree", source)
+      kind = l.bind("Kind", source)
+      box = l.bind("Box", source)
+      t = tree::Node.new(l: tree::Leaf.new, v: kind::Cls.new, r: tree::Leaf.new)
+      assert_equal tree::Node.new(l: tree::Leaf.new, v: box.new(x: kind::Cls.new), r: tree::Leaf.new), l.bind("boxed", source).(t)
+      assert_includes assert_raises(RbLean::TermError) { l.bind("Vec", source) }.message, "indices"
     end
   end
 
