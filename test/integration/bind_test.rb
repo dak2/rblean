@@ -202,6 +202,16 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_timeout
+    source = <<~LEAN
+      def 𝕜 (n : Nat) : Nat := dbgSleep 60000 fun _ => n
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal "bind", assert_raises(RbLean::TimeoutError) { l.bind("𝕜", "#eval IO.sleep 5000", timeout: 0.5) }.method_name
+      assert_equal "𝕜", assert_raises(RbLean::TimeoutError) { l.bind("𝕜", source, timeout: 10).(1) }.method_name
+    end
+  end
+
   def test_unknown_name
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::TermError) { l.bind("𝕜", "") }

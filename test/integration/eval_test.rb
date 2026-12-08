@@ -115,6 +115,13 @@ class EvalIntegrationTest < Minitest::Test
     end
   end
 
+  def test_timeout
+    RbLean.start(timeout: 60) do |l|
+      err = assert_raises(RbLean::TimeoutError) { l.eval("0", "#eval IO.sleep 5000", timeout: 0.5) }
+      assert_equal "eval", err.method_name
+    end
+  end
+
   def test_term_without_to_json
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::TermError) { l.eval("fun x : Nat => x", "") }
