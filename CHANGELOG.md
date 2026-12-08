@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/dak2/rblean/compare/v0.4.1...v0.5.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* hide Server#protocol ([#77](https://github.com/dak2/rblean/issues/77))
+
+### Bug Fixes
+
+* name the called method in timeouts of eval, bind and axioms ([#75](https://github.com/dak2/rblean/issues/75)) ([ab38c4f](https://github.com/dak2/rblean/commit/ab38c4f1b3a8fcff0253788e35e9a22f6258aed4))
+
+
+### Code Refactoring
+
+* hide Server#protocol ([#77](https://github.com/dak2/rblean/issues/77)) ([48e3c3a](https://github.com/dak2/rblean/commit/48e3c3ab2f6d8a7d2ae9e4bb73f537f558b1d82f))
+
 ## [0.4.1](https://github.com/dak2/rblean/compare/v0.4.0...v0.4.1) (2026-12-07)
 
 
