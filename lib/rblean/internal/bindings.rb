@@ -8,7 +8,9 @@ module RbLean
 
       attr_reader :derived
 
-      def initialize
+      # Not unused: holding the source keeps its entry in the server's WeakMap while these bindings live.
+      def initialize(source)
+        @source = source
         @types = {}
         @classes = {}
         @shapes = {}
@@ -23,6 +25,8 @@ module RbLean
         order(types.reject { |name, _| @types.key?(name) }).each do |name|
           shapes = {}
           klass = build(types[name], shapes)
+          # Not on the module alone: a value returned by a lambda holds only its constructor's class.
+          shapes.each_key { |c| c.instance_variable_set(:@bindings, self) }
           # Not one deriving for all: a type Lean cannot derive is left out alone, and its JSON passes as is.
           derived = "#{@derived}\nderiving instance Lean.ToJson, Lean.FromJson for #{name}"
           yield derived

@@ -56,7 +56,8 @@ module RbLean
       @closed = false
       @pid = Process.pid
       @documents = {}
-      @bindings = {}
+      # Not a Hash: an entry for every source ever bound would stay for the server's life.
+      @bindings = ObjectSpace::WeakMap.new
       @bind_lock = Mutex.new
       @scratch_seq = 0
       @scratch_pool = Thread::Queue.new
@@ -124,7 +125,9 @@ module RbLean
                "IO.println (← RbLeanBind.run (String.toName #{lean_string(name.to_s)})).compress"
       # Not @lock: elaborating takes it to replace a timed-out scratch document.
       bindings, info = @bind_lock.synchronize do
-        bindings = @bindings[source.to_s] ||= Internal::Bindings.new
+        # Not source.to_s as the key: WeakMap compares keys by identity, and -source gives one string per text.
+        key = -source.to_s
+        bindings = @bindings[key] ||= Internal::Bindings.new(key)
         info = JSON.parse(timed("bind") { evaluate(source, action, timeout:, commands: "#{bindings.derived}\n#{BIND}") })
         # Not kept when Lean rejects a deriving: every later bind on this source would fail on it.
         failures = bindings.define(info["types"]) do |derived|

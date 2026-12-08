@@ -23,7 +23,7 @@ class BindingsTest < Minitest::Test
   }.freeze
 
   def setup
-    @bindings = RbLean::Internal::Bindings.new
+    @bindings = RbLean::Internal::Bindings.new("")
     @bindings.define(TYPES) { |_| nil }
     @ty = @bindings["𝕜.Ty"]
     @kind = @bindings["𝕜.Kind"]
@@ -40,7 +40,7 @@ class BindingsTest < Minitest::Test
   end
 
   def test_define_leaves_out_a_type_lean_rejects
-    bindings = RbLean::Internal::Bindings.new
+    bindings = RbLean::Internal::Bindings.new("")
     failures = bindings.define(TYPES) { |derived| raise RbLean::TermError if derived.end_with?("𝕜.Named") }
     assert_equal ["𝕜.Named"], failures.keys
     refute_includes bindings.derived, "𝕜.Named"
@@ -49,14 +49,14 @@ class BindingsTest < Minitest::Test
   end
 
   def test_define_leaves_out_a_constructor_ruby_cannot_name
-    bindings = RbLean::Internal::Bindings.new
+    bindings = RbLean::Internal::Bindings.new("")
     failures = bindings.define({ "𝓝" => { "ctors" => [{ "name" => "𝕜", "fields" => [] }] } }) { |_| flunk }
     assert_instance_of RbLean::TermError, failures["𝓝"]
     assert_includes failures["𝓝"].message, "𝕜"
   end
 
   def test_encode_data_bound_elsewhere
-    other = RbLean::Internal::Bindings.new
+    other = RbLean::Internal::Bindings.new("")
     other.define(TYPES) { |_| nil }
     assert_raises(ArgumentError) { @bindings.encode(other["𝕜.Kind"]::Cls.new, t("𝕜.Kind")) }
   end
@@ -98,6 +98,6 @@ class BindingsTest < Minitest::Test
 
   def test_constructor_that_is_not_a_ruby_constant
     types = { "T" => { "ctors" => [{ "name" => "α", "fields" => [] }] } }
-    assert_equal ["T"], RbLean::Internal::Bindings.new.define(types) { |_| nil }.keys
+    assert_equal ["T"], RbLean::Internal::Bindings.new("").define(types) { |_| nil }.keys
   end
 end
