@@ -4,8 +4,9 @@ module RbLean
   class Document
     attr_reader :uri
 
-    def initialize(server, uri, timeout)
+    def initialize(server, protocol, uri, timeout)
       @server = server
+      @protocol = protocol
       @uri = uri
       @timeout = timeout
       # Not a Mutex: waiting for the document must end at the caller's deadline.
@@ -84,7 +85,7 @@ module RbLean
         @server.__send__(:ensure_open!)
         # Not resent when unchanged: goals after elaborate would otherwise make Lean elaborate the same text again.
         sync!(utf8, deadline) unless @opened && utf8 == @text
-        @server.protocol.request("textDocument/waitForDiagnostics",
+        @protocol.request("textDocument/waitForDiagnostics",
                                  { "uri" => uri, "version" => @version }, timeout: deadline.remaining)
         yield text, deadline
       end
@@ -98,7 +99,7 @@ module RbLean
 
       elaborated(name, source, timeout) do |text, deadline|
         position = Internal::Positions.to_lsp(Internal::Positions.lines(text), line, column)
-        yield @server.protocol.request(method, { "textDocument" => { "uri" => uri }, "position" => position },
+        yield @protocol.request(method, { "textDocument" => { "uri" => uri }, "position" => position },
                                        timeout: deadline.remaining)
       end
     end
@@ -140,7 +141,7 @@ module RbLean
         @opened = true
         begin
           Thread.handle_interrupt(Object => :immediate) do
-            @server.protocol.notify(*notification, timeout: deadline.remaining)
+            @protocol.notify(*notification, timeout: deadline.remaining)
           end
         rescue TimeoutError
           # Queued: the writer still sends it.
@@ -168,7 +169,7 @@ module RbLean
       if @opened && !@server.closed?
         begin
           # Not waited for: a failure would be ignored anyway, and a stuck pipe must not hold up the caller.
-          @server.protocol.notify("textDocument/didClose", { "textDocument" => { "uri" => uri } }, timeout: 0)
+          @protocol.notify("textDocument/didClose", { "textDocument" => { "uri" => uri } }, timeout: 0)
         rescue Error
           nil
         end

@@ -3,8 +3,6 @@ module RbLean
     SERVER_ARGS: Array[String]
     STRICT_ARGS: Array[String]
 
-    attr_reader protocol: Internal::Protocol
-
     def initialize: (?project: String?, ?strict: bool, ?timeout: Numeric, ?scratch: Integer, ?logger: untyped) -> void
     def elaborate: (String | _ToS source, ?timeout: Numeric?) -> Result
     def axioms: (String | Symbol name, String | _ToS source, ?timeout: Numeric?) -> Array[String]
