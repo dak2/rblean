@@ -24,8 +24,6 @@ module RbLean
     AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :AXIOMS
 
-    attr_reader :protocol
-
     @registry = []
     @registry_lock = Mutex.new
 
@@ -156,7 +154,7 @@ module RbLean
     def document(name)
       ensure_open!
       uri = uri_for(name.to_s)
-      @lock.synchronize { @documents[uri] ||= Document.new(self, uri, @timeout) }
+      @lock.synchronize { @documents[uri] ||= Document.new(self, @protocol, uri, @timeout) }
     end
 
     def close
@@ -354,7 +352,7 @@ module RbLean
     def new_scratch_document
       n = @lock.synchronize { @scratch_seq += 1 }
       uri = uri_for("RbLeanScratch_#{Process.pid}_#{n}.lean")
-      doc = Document.new(self, uri, @timeout)
+      doc = Document.new(self, @protocol, uri, @timeout)
       @lock.synchronize { @documents[uri] = doc }
       doc
     end

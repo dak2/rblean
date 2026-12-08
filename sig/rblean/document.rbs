@@ -2,7 +2,7 @@ module RbLean
   class Document
     attr_reader uri: String
 
-    def initialize: (Server server, String uri, Numeric timeout) -> void
+    def initialize: (Server server, Internal::Protocol protocol, String uri, Numeric timeout) -> void
     def elaborate: (String | _ToS source, ?timeout: Numeric?) -> Result
     def goals: (String | _ToS source, line: Integer, column: Integer, ?timeout: Numeric?) -> Array[Goal]?
     def term_goal: (String | _ToS source, line: Integer, column: Integer, ?timeout: Numeric?) -> Goal?

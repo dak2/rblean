@@ -15,7 +15,7 @@ class FakeDocumentTest < Minitest::Test
 
   # What the fake server received for the document: [method, version] pairs.
   def sent(server, doc)
-    server.protocol.request("$/fake/sent", { "uri" => doc.uri }, timeout: 5).map { |n| [n["method"], n["version"]] }
+    server.instance_variable_get(:@protocol).request("$/fake/sent", { "uri" => doc.uri }, timeout: 5).map { |n| [n["method"], n["version"]] }
   end
 
   def test_goals_convert_columns_to_utf16
@@ -133,7 +133,7 @@ class FakeDocumentTest < Minitest::Test
     start_fake do |s|
       doc = s.document("A.lean")
       assert doc.elaborate("fine").success?
-      s.protocol.singleton_class.define_method(:notify) do |*args, **kw|
+      s.instance_variable_get(:@protocol).singleton_class.define_method(:notify) do |*args, **kw|
         singleton_class.remove_method(:notify)
         raise Interrupted
       end
