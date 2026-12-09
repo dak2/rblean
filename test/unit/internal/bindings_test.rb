@@ -92,6 +92,14 @@ class BindingsTest < Minitest::Test
     assert_equal [[1, 2], @kind::Cls.new], @bindings.decode([[1, 2], "cls"], pair)
   end
 
+  def test_type_parameters_take_the_arguments_of_each_use
+    @bindings.define({ "Box" => { "fields" => [{ "name" => "x", "type" => { "param" => 0 } }] } }) { |_| nil }
+    box = @bindings["Box"]
+    assert_equal({ "x" => "cls" }, @bindings.encode(box.new(x: @kind::Cls.new), t("Box", t("𝕜.Kind"))))
+    assert_equal box.new(x: @kind::Cls.new), @bindings.decode({ "x" => "cls" }, t("Box", t("𝕜.Kind")))
+    assert_equal({ "x" => "NaN" }, @bindings.encode(box.new(x: Float::NAN), t("Box", t("Float"))))
+  end
+
   def test_unexpected_json
     assert_raises(RbLean::Error) { @bindings.decode({ "nope" => 1 }, t("𝕜.Ty")) }
   end
