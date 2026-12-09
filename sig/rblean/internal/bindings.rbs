@@ -3,7 +3,7 @@ module RbLean
     class Bindings
       attr_reader derived: String
 
-      def initialize: () -> void
+      def initialize: (String source) -> void
       def []: (String name) -> Module
       def define: (Hash[String, Hash[String, untyped]] types) { (String derived) -> void } -> Hash[String, TermError]
       def encode: (untyped value, Hash[String, untyped] type) -> untyped

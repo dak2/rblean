@@ -66,6 +66,23 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_returned_value_alone_survives_gc
+    RbLean.start(timeout: 60) do |l|
+      # Not bound on this thread: a stale reference on its stack would keep the bindings alive.
+      top = Thread.new { l.bind("𝕜.flip", TYPES).(l.bind("𝕜.Ty", TYPES)::Top.new) }.value
+      3.times { GC.start(full_mark: true, immediate_sweep: true) }
+      assert_equal top, l.bind("𝕜.flip", TYPES).(top)
+    end
+  end
+
+  def test_sources_no_longer_bound_are_dropped
+    RbLean.start(timeout: 60) do |l|
+      Thread.new { 3.times { |i| l.bind("Nat.gcd", "-- #{i}") } }.join
+      3.times { GC.start(full_mark: true, immediate_sweep: true) }
+      assert_equal 0, l.instance_variable_get(:@bindings).size
+    end
+  end
+
   def test_types_with_their_own_instances
     source = <<~LEAN
       inductive Kind where | cls | «end»
