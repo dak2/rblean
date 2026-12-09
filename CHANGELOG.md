@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/dak2/rblean/compare/v0.5.0...v0.6.0) (2026-12-09)
+
+
+### Features
+
+* bind inductives and structures with type parameters ([#79](https://github.com/dak2/rblean/issues/79)) ([cec8bdf](https://github.com/dak2/rblean/commit/cec8bdf3cce391c38a7e29c9844b5834b753051d))
+
+
+### Bug Fixes
+
+* free bind's state for sources no longer bound ([#78](https://github.com/dak2/rblean/issues/78)) ([2c72590](https://github.com/dak2/rblean/commit/2c72590f4d58cd1534d5ce150e2b3371db358301))
+
 ## [0.5.0](https://github.com/dak2/rblean/compare/v0.4.1...v0.5.0) (2026-12-08)
 
 
