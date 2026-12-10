@@ -4,7 +4,7 @@ require "open3"
 
 module LakeProject
   def self.path
-    @project ||= begin
+    @path ||= begin
       lean = RbLeanTestHelper::LEAN
       version = IO.popen([lean, "--version"], &:read)[/version (\S+?),?\s/, 1]
       dir = Dir.mktmpdir("rblean-lake")

@@ -39,7 +39,7 @@ module RbLeanTestHelper
     left = []
     loop do
       left = RbLeanTestHelper.descendants.reject { |_, comm| comm == "ps" }
-      left.reject! { |_, comm| !comm.match?(/lean|lake|ruby/) }
+      left.select! { |_, comm| comm.match?(/lean|lake|ruby/) }
       break if left.empty? || Time.now > deadline
 
       sleep 0.05

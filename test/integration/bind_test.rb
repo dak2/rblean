@@ -47,7 +47,7 @@ class BindIntegrationTest < Minitest::Test
     LEAN
     RbLean.start(timeout: 60) do |l|
       xs = [0.1, 1e-7, 3.0, -5e-324, Float::INFINITY, -Float::INFINITY]
-      assert_equal xs.map { [_1 / 3, Float] }, l.bind("𝕜", source).(xs).map { [_1, _1.class] }
+      assert_equal(xs.map { [it / 3, Float] }, l.bind("𝕜", source).(xs).map { [it, it.class] })
       assert_predicate l.bind("𝕜", source).([Float::NAN]).first, :nan?
     end
   end
@@ -62,7 +62,7 @@ class BindIntegrationTest < Minitest::Test
       t = ty::Proc.new([a, ty::Top.new], named.new(id: 1, label: nil, kind: kind::Mod.new))
       expected = ty::Proc.new([ty::Top.new, a], named.new(id: 1, label: "𝓝", kind: kind::Mod.new))
       assert_equal expected, flip.(t)
-      assert_equal [:Cls, :Mod], kind.constants.sort
+      assert_equal %i[Cls Mod], kind.constants.sort
     end
   end
 
@@ -224,7 +224,7 @@ class BindIntegrationTest < Minitest::Test
     RbLean.start(timeout: 60) do |l|
       f = l.bind("𝕜", "def 𝕜 (n : Nat) : Nat := n + \"𝓝\"")
       err = assert_raises(RbLean::SourceError) { f.(1) }
-      assert_equal [[1, 25]], err.errors.map { [_1.line, _1.column] }
+      assert_equal([[1, 25]], err.errors.map { [it.line, it.column] })
     end
   end
 

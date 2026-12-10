@@ -217,7 +217,7 @@ module RbLean
       checked = target.elaborate(text, timeout:)
       errors = checked.errors
       # Not a Hash with the rest: Lean drops a declaration it cannot parse, so its sorry would go unseen.
-      raise SourceError, errors.map { |m| shift_up(m, 2) } unless errors.empty?
+      raise(SourceError, errors.map { |m| shift_up(m, 2) }) unless errors.empty?
 
       result = target.elaborate("#{text}#{AXIOMS}\n#eval show Lean.Elab.Command.CommandElabM Unit from " \
                                 "do IO.println (← RbLeanAxioms.run #{text.count("\n")}).compress\n", timeout:)
@@ -315,7 +315,8 @@ module RbLean
           # Not the column as is on the body's first line: in the source it follows the header's last line.
           Position.new(pos.line - body_line + last - 1, pos.line == body_line ? pos.column + width : pos.column)
         elsif pos.line.between?(2, last) then pos.with(line: pos.line - 1)
-        else Position.new(1, 0)
+        else
+          Position.new(1, 0)
         end
       end
       message.with(span: Span.new(map.(message.span.start), map.(message.span.stop)))

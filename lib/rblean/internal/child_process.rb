@@ -32,20 +32,20 @@ module RbLean
 
       def terminate(grace:, term_grace:)
         close(@stdin)
-        return if wait(grace)
+        return if exited?(grace)
 
         signal("TERM")
-        return if wait(term_grace)
+        return if exited?(term_grace)
 
         signal("KILL")
-        wait(5)
+        exited?(5)
       ensure
-        [@stdin, @stdout].each { close(_1) }
+        [@stdin, @stdout].each { close(it) }
       end
 
       private
 
-      def wait(timeout) = !@wait.join(timeout).nil?
+      def exited?(timeout) = !@wait.join(timeout).nil?
 
       def close(io)
         io.close
@@ -68,7 +68,7 @@ module RbLean
           end
           log_stderr(chunk)
         end
-      rescue EOFError, IOError
+      rescue IOError
         nil
       ensure
         @stderr.close unless @stderr.closed?

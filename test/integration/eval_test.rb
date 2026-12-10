@@ -25,9 +25,9 @@ class EvalIntegrationTest < Minitest::Test
   def test_float
     RbLean.start(timeout: 60) do |l|
       values = l.eval("[1.0, 0.1, 1e-7, -2.5, 1.7976931348623157e308, 5e-324, 0.0]", "")
-      assert_equal [[1.0, Float], [0.1, Float], [1e-7, Float], [-2.5, Float], [1.7976931348623157e308, Float],
-                    [5e-324, Float], [0.0, Float]], values.map { [_1, _1.class] }
-      assert_equal [[1, Integer], [1.0, Float]], l.eval("(1, 1.0)", "").map { [_1, _1.class] }
+      assert_equal([[1.0, Float], [0.1, Float], [1e-7, Float], [-2.5, Float], [1.7976931348623157e308, Float],
+                    [5e-324, Float], [0.0, Float]], values.map { [it, it.class] })
+      assert_equal([[1, Integer], [1.0, Float]], l.eval("(1, 1.0)", "").map { [it, it.class] })
     end
   end
 
@@ -88,10 +88,10 @@ class EvalIntegrationTest < Minitest::Test
   def test_source_that_stops_lean
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::SourceError) { l.eval("1", "def 𝕜 := 1\nimport Lean") }
-      assert_equal [[2, 0]], err.errors.map { [_1.line, _1.column] }
+      assert_equal([[2, 0]], err.errors.map { [it.line, it.column] })
       source = "import Lean /- 𝕜 -/ def 𝕜 := 1 import Lean"
       err = assert_raises(RbLean::SourceError) { l.eval("1", source) }
-      assert_equal [[1, source.rindex("import")]], err.errors.map { [_1.line, _1.column] }
+      assert_equal([[1, source.rindex("import")]], err.errors.map { [it.line, it.column] })
       err = assert_raises(RbLean::SourceError) { l.eval("1", "#exit") }
       assert_empty err.errors
     end
@@ -101,7 +101,7 @@ class EvalIntegrationTest < Minitest::Test
     RbLean.start(timeout: 60) do |l|
       source = "import Lean\ndef 𝕜 (n : Nat) : Nat := n + \"𝓝\"\ntheorem t : 1 = 2 := by simp"
       err = assert_raises(RbLean::SourceError) { l.eval("𝕜 1", source) }
-      assert_equal [[2, 25], [3, 21]], err.errors.map { [_1.line, _1.column] }
+      assert_equal([[2, 25], [3, 21]], err.errors.map { [it.line, it.column] })
       assert_equal 1, l.eval("1", source)
       err = assert_raises(RbLean::TermError) { l.eval("𝓝", source) }
       assert_includes err.message, "𝓝"

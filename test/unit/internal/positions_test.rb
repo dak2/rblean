@@ -99,7 +99,7 @@ class PositionsTest < Minitest::Test
 
   def test_lines_are_normalized_to_utf8
     assert_equal ["\u{FFFD}", "𝕜"], P.lines("\xFF\n𝕜".b)
-    assert_equal ["a", "あ"], P.lines("a\nあ".encode(Encoding::UTF_16LE))
+    assert_equal %w[a あ], P.lines("a\nあ".encode(Encoding::UTF_16LE))
   end
 
   def test_normalizing_leaves_the_source_untouched

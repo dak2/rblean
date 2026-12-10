@@ -28,7 +28,7 @@ module RbLean
     def goals(source, line:, column:, timeout: nil)
       at("$/lean/plainGoal", "goals", source, line, column, timeout) do |result|
         # Not [] for null: null means no tactic at the position, while [] means every goal is closed.
-        result && result.fetch("goals").map { |g| Goal.new(text: g) }
+        result&.fetch("goals")&.map { |g| Goal.new(text: g) }
       end
     end
 
@@ -69,6 +69,18 @@ module RbLean
       end
     end
 
+    SEVERITIES = { 1 => :error, 2 => :warning, 3 => :information, 4 => :hint }.freeze
+    private_constant :SEVERITIES
+
+    def self.message_from_lsp(lines, diagnostic)
+      Message.new(
+        severity: SEVERITIES.fetch(diagnostic["severity"] || 1, :error),
+        text: diagnostic["message"].to_s,
+        # Not range first: Lean cuts a multi-line range at the next line and keeps the real end in fullRange.
+        span: Internal::Positions.span_from_lsp(lines, diagnostic["fullRange"] || diagnostic.fetch("range"))
+      )
+    end
+
     private
 
     def elaborated(name, source, timeout)
@@ -86,7 +98,7 @@ module RbLean
         # Not resent when unchanged: goals after elaborate would otherwise make Lean elaborate the same text again.
         sync!(utf8, deadline) unless @opened && utf8 == @text
         @protocol.request("textDocument/waitForDiagnostics",
-                                 { "uri" => uri, "version" => @version }, timeout: deadline.remaining)
+                          { "uri" => uri, "version" => @version }, timeout: deadline.remaining)
         yield text, deadline
       end
     rescue TimeoutError
@@ -100,18 +112,18 @@ module RbLean
       elaborated(name, source, timeout) do |text, deadline|
         position = Internal::Positions.to_lsp(Internal::Positions.lines(text), line, column)
         yield @protocol.request(method, { "textDocument" => { "uri" => uri }, "position" => position },
-                                       timeout: deadline.remaining)
+                                timeout: deadline.remaining)
       end
     end
 
-    def locked(deadline)
+    def locked(deadline, &)
       # Not interruptible between taking and returning the token: a lost token would block the document for good.
       Thread.handle_interrupt(Object => :never) do
         token = Thread.handle_interrupt(Object => :on_blocking) { @token.pop(timeout: deadline.remaining) }
         raise TimeoutError.new("lock", deadline.remaining) unless token
 
         begin
-          Thread.handle_interrupt(Object => :immediate) { yield }
+          Thread.handle_interrupt(Object => :immediate, &)
         ensure
           @token.push(token)
         end
@@ -151,7 +163,7 @@ module RbLean
           # Not sent: the writer refused the message, or the server is gone.
           @opened = was_opened
           raise
-        rescue Exception
+        rescue Exception # rubocop:disable Lint/RescueException
           # Not known whether it was queued: the next call starts the document again.
           @lost = true
           raise
@@ -197,18 +209,6 @@ module RbLean
       messages = raw.map { |d| self.class.message_from_lsp(lines, d) }
       messages.sort_by! { |m| [m.span.start.line, m.span.start.column] }
       Result.new(messages:, source: text)
-    end
-
-    SEVERITIES = { 1 => :error, 2 => :warning, 3 => :information, 4 => :hint }.freeze
-    private_constant :SEVERITIES
-
-    def self.message_from_lsp(lines, diagnostic)
-      Message.new(
-        severity: SEVERITIES.fetch(diagnostic["severity"] || 1, :error),
-        text: diagnostic["message"].to_s,
-        # Not range first: Lean cuts a multi-line range at the next line and keeps the real end in fullRange.
-        span: Internal::Positions.span_from_lsp(lines, diagnostic["fullRange"] || diagnostic.fetch("range"))
-      )
     end
   end
 end
