@@ -51,6 +51,16 @@ class FakeServerTest < Minitest::Test
     s&.close
   end
 
+  def test_next_call_after_a_crash_starts_a_new_lean
+    s = with_fake_lean("crash_once") { RbLean.start(timeout: 10) }
+    doc = s.document("a.lean")
+    assert_raises(RbLean::ServerCrashed) { doc.elaborate("x") }
+    assert_equal ["found error"], doc.elaborate("error").errors.map(&:text)
+    assert_equal ["found error"], s.elaborate("error").errors.map(&:text)
+  ensure
+    s&.close
+  end
+
   def test_timeout_cancels_and_replaces_the_scratch_document
     start_fake("slow") do |s|
       first_uri = s.instance_variable_get(:@scratch_pool).pop.tap { |d| s.instance_variable_get(:@scratch_pool).push(d) }.uri

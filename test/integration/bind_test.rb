@@ -242,6 +242,17 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_function_after_lean_dies
+    RbLean.start(timeout: 60) do |l|
+      f = l.bind("𝕜", "def 𝕜 (n : Nat) : Nat := n + 1")
+      # Not found with ps: macOS prints the full path as the command name.
+      Process.kill("KILL", l.instance_variable_get(:@process).instance_variable_get(:@wait).pid)
+      deadline = Time.now + 10
+      sleep 0.01 until l.instance_variable_get(:@protocol).failed? || Time.now > deadline
+      assert_equal 2, f.(1)
+    end
+  end
+
   def test_timeout
     source = <<~LEAN
       def 𝕜 (n : Nat) : Nat := dbgSleep 60000 fun _ => n

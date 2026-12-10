@@ -56,7 +56,9 @@ while (msg = transport.read)
   when "initialized"
     sleep 2 if MODE == "deaf"
   when "textDocument/didOpen"
-    if MODE == "crash"
+    crashed = File.join(ENV.fetch("FAKE_LSP_DIR"), "crashed")
+    if MODE == "crash" || (MODE == "crash_once" && !File.exist?(crashed))
+      File.write(crashed, "")
       warn "boom: fake server crashed"
       exit 3
     end

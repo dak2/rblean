@@ -8,7 +8,7 @@ module RbLeanTestHelper
     path = File.join(dir, "lean")
     File.write(path, <<~SH)
       #!/bin/sh
-      FAKE_LSP_MODE=#{mode} exec #{RbConfig.ruby} #{FAKE_SERVER} "$@"
+      FAKE_LSP_MODE=#{mode} FAKE_LSP_DIR=#{dir} exec #{RbConfig.ruby} #{FAKE_SERVER} "$@"
     SH
     File.chmod(0o755, path)
     # Not lean alone: the CLI starts lake serve, which RbLean finds next to lean.

@@ -65,9 +65,7 @@ module RbLean
         @lock.synchronize { @pending.delete(queue) } if queue
       end
 
-      def failed? = !failure.nil?
-
-      def failure = @lock.synchronize { @failure }
+      def failed? = @lock.synchronize { !@failure.nil? }
 
       private
 
