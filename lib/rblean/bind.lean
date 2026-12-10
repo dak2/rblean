@@ -44,7 +44,17 @@ def signature (e : Expr) : StateRefT (Array Name) MetaM (List (String × Json)) 
       modify (·.push n)
       return [("type", toString n)]
   let type ← instantiateMVars (← inferType e)
-  if type.hasExprMVar then throwError "{e} is polymorphic"
+  if type.hasExprMVar then
+    let fn := e.getAppFn
+    let args := e.getAppArgs
+    -- Not "polymorphic": `{n : Nat} (x : Fin n)` is dependent, and naming the argument tells which one.
+    -- Not the binders as written: `def g : F` with `abbrev F := {n : Nat} → Fin n → Nat` hides them.
+    let names ← forallBoundedTelescope (← inferType fn) args.size fun xs _ =>
+      (xs.zip args).filterMapM fun (x, a) => do
+        unless a.isMVar && type.containsMVar a.mvarId! do return none
+        return some (← x.fvarId!.getUserName).eraseMacroScopes
+    let noun := if names.size == 1 then "argument" else "arguments"
+    throwError "{fn.constName}'s type depends on its implicit {noun} {", ".intercalate (names.toList.map toString)}"
   -- Not left to the call: Lean rejects it there, after bind has returned a lambda.
   if e.hasExprMVar then throwError "{e.getAppFn.constName} has an implicit argument Lean cannot infer"
   forallTelescopeReducing type fun xs r => do

@@ -231,7 +231,16 @@ class BindIntegrationTest < Minitest::Test
   def test_polymorphic_function
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::TermError) { l.bind("List.length", "") }
-      assert_includes err.message, "polymorphic"
+      assert_equal "List.length's type depends on its implicit argument α", err.message
+    end
+  end
+
+  def test_dependent_function
+    RbLean.start(timeout: 60) do |l|
+      err = assert_raises(RbLean::TermError) { l.bind("𝕜", "def 𝕜 {n : Nat} (x : Fin n) : Nat := x.val") }
+      assert_equal "𝕜's type depends on its implicit argument n", err.message
+      err = assert_raises(RbLean::TermError) { l.bind("𝕜", "abbrev 𝓕 := {n : Nat} → Fin n → Nat\ndef 𝕜 : 𝓕 := (·.val)") }
+      assert_equal "𝕜's type depends on its implicit argument n", err.message
     end
   end
 
