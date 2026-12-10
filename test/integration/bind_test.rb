@@ -235,6 +235,13 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_function_with_implicit_argument
+    RbLean.start(timeout: 60) do |l|
+      err = assert_raises(RbLean::TermError) { l.bind("𝕜", "def 𝕜 {n : Nat} : Nat := n") }
+      assert_includes err.message, "implicit argument"
+    end
+  end
+
   def test_timeout
     source = <<~LEAN
       def 𝕜 (n : Nat) : Nat := dbgSleep 60000 fun _ => n

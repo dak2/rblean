@@ -45,6 +45,8 @@ def signature (e : Expr) : StateRefT (Array Name) MetaM (List (String × Json)) 
       return [("type", toString n)]
   let type ← instantiateMVars (← inferType e)
   if type.hasExprMVar then throwError "{e} is polymorphic"
+  -- Not left to the call: Lean rejects it there, after bind has returned a lambda.
+  if e.hasExprMVar then throwError "{e.getAppFn.constName} has an implicit argument Lean cannot infer"
   forallTelescopeReducing type fun xs r => do
     let params ← xs.mapM fun x => do
       unless (← x.fvarId!.getBinderInfo).isExplicit do throwError "{e} has a non-explicit argument"
