@@ -41,7 +41,7 @@ while (msg = transport.read)
     if id == "s1"
       got_response = true
       pending_waits.each do |wid, uri|
-        publish.call(uri)
+        publish.(uri)
         transport.write({ "jsonrpc" => "2.0", "id" => wid, "result" => {} })
       end
       pending_waits.clear
@@ -82,14 +82,12 @@ while (msg = transport.read)
     elsif MODE == "server_request" && !got_response
       pending_waits[id] = params["uri"]
     else
-      publish.call(params["uri"])
+      publish.(params["uri"])
       transport.write({ "jsonrpc" => "2.0", "id" => id, "result" => {} })
     end
   when "$/cancelRequest"
     cid = params["id"]
-    if pending_waits.delete(cid)
-      transport.write({ "jsonrpc" => "2.0", "id" => cid, "error" => { "code" => -32_800, "message" => "cancelled" } })
-    end
+    transport.write({ "jsonrpc" => "2.0", "id" => cid, "error" => { "code" => -32_800, "message" => "cancelled" } }) if pending_waits.delete(cid)
   when "$/lean/plainGoal"
     pos = params["position"]
     line = docs.dig(params.dig("textDocument", "uri"), :text).to_s.split("\n")[pos["line"]].to_s

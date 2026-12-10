@@ -1,0 +1,36 @@
+AllCops:
+  NewCops: enable
+  SuggestExtensions: false
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes
+
+Style/LambdaCall:
+  EnforcedStyle: braces
+
+# Not exit2: test names read as "exit_2".
+Naming/VariableNumber:
+  CheckMethodNames: false
+
+# Short names such as l and c (line, column) read better in position helpers.
+Naming/MethodParameterName:
+  Enabled: false
+
+# ENV["HOME"] may be unset; Dir.home would fall back to the passwd entry instead.
+Style/EnvHome:
+  Enabled: false
+
+Style/FetchEnvVar:
+  Enabled: false
+
+Style/Documentation:
+  Enabled: false
+
+Metrics:
+  Enabled: false
+
+Layout/LineLength:
+  Max: 150

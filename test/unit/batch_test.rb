@@ -48,7 +48,7 @@ class BatchTest < Minitest::Test
   # Runs the block with Open3.popen3 replaced by hook, which gets the original as its first argument.
   def with_popen3(hook)
     original = Open3.method(:popen3)
-    Open3.define_singleton_method(:popen3) { |*args, **opts, &block| hook.call(original, *args, **opts, &block) }
+    Open3.define_singleton_method(:popen3) { |*args, **opts, &block| hook.(original, *args, **opts, &block) }
     yield
   ensure
     Open3.define_singleton_method(:popen3, original)
@@ -65,7 +65,7 @@ class BatchTest < Minitest::Test
       not json at all
     OUT
     ms = RbLean::Batch.parse(out)
-    assert_equal [:information, :error, :information], ms.map(&:severity)
+    assert_equal %i[information error information], ms.map(&:severity)
     assert_equal "not json at all", ms[0].text
     assert_equal span(1, 22, 1, 28), ms[1].span
     assert_equal span(2, 0, 2, 0), ms[2].span
@@ -104,19 +104,19 @@ class BatchTest < Minitest::Test
     end
   end
 
-  class Interrupted < Exception; end
+  class Interrupted < Exception; end # rubocop:disable Lint/InheritException
 
   # The interrupt arrives after lean has started and before its output is read: the gap handle_interrupt guards.
   def test_interrupt_right_after_lean_starts_kills_it
     raiser = nil
     hook = lambda do |original, *args, **opts, &block|
-      original.call(*args, **opts) do |*io|
+      original.(*args, **opts) do |*io|
         target = Thread.current
         read_pid("lean.pid")
         raiser = Thread.new { target.raise(Interrupted) }
         raiser.join
         sleep 0.2
-        block.call(*io)
+        block.(*io)
       end
     end
     with_lean_script("echo $$ > #{pid_file("lean.pid")}\nexec sleep 30") do
@@ -158,8 +158,8 @@ class BatchTest < Minitest::Test
       assert_raises(RbLean::TimeoutError) { RbLean.elaborate("", timeout: 0.5) }
       assert_operator RbLean::Internal::Deadline.now - started, :<, 5
     ensure
-      pid = File.exist?(pid_file("stray.pid")) && read_pid("stray.pid")
-      Process.kill("KILL", pid) if pid && pid.positive?
+      pid = read_pid("stray.pid") if File.exist?(pid_file("stray.pid"))
+      Process.kill("KILL", pid) if pid&.positive?
     end
   end
 

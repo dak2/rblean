@@ -97,7 +97,7 @@ class ProtocolTest < Minitest::Test
 
   def test_keeps_reading_while_a_write_is_blocked
     call = Thread.new { @protocol.request("big", { "text" => "x" * 1_000_000 }) }
-    assert IO.select([@server_in], nil, nil, 2)
+    assert @server_in.wait_readable(2)
     @server.write({ "id" => "s1", "method" => "client/registerCapability", "params" => {} })
     @server.write({ "method" => "window/logMessage", "params" => {} })
     assert_equal ["window/logMessage", {}], @notifications.pop(timeout: 2)

@@ -75,6 +75,7 @@ module RbLean
 
     def run_check(args)
       raise UsageError, "check takes no arguments (it checks the whole project)" unless args.empty?
+
       report = RbLean.check(project: @options[:dir] || Dir.pwd)
       @out.print(report.output)
       report.success? ? EXIT_OK : EXIT_FAILED
@@ -99,7 +100,11 @@ module RbLean
                                   }))
         else
           result.errors.each { |m| @err.puts("#{file}:#{m.line}:#{m.column}: error: #{m.text}") }
-          @out.puts(goals.nil? ? "no tactic here" : goals.empty? ? "no goals" : goals.map(&:text).join("\n\n"))
+          text = if goals.nil? then "no tactic here"
+                 elsif goals.empty? then "no goals"
+                 else goals.map(&:text).join("\n\n")
+                 end
+          @out.puts(text)
         end
         result.success? ? EXIT_OK : EXIT_FAILED
       end

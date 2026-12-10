@@ -126,7 +126,7 @@ module RbLean
         elsif message.key?("id")
           post({ "jsonrpc" => "2.0", "id" => message["id"], "result" => nil })
         else
-          @on_notification.call(message["method"], message["params"])
+          @on_notification.(message["method"], message["params"])
         end
       rescue StandardError => e
         @logger&.error("rblean: error while handling #{message["method"] || "response"}: #{e.class}: #{e.message}")
@@ -134,7 +134,7 @@ module RbLean
 
       def fail_all(reason)
         failure = begin
-          @on_eof.call
+          @on_eof.()
         rescue StandardError => e
           ServerCrashed.new(nil, e.message)
         end
@@ -144,7 +144,7 @@ module RbLean
           [@pending.values.tap { @pending.clear }, @failure]
         end
         @outbox.close
-        pending.each { _1.push(recorded) }
+        pending.each { it.push(recorded) }
       end
     end
   end

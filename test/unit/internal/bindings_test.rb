@@ -31,12 +31,12 @@ class BindingsTest < Minitest::Test
   end
 
   def test_derives_fields_before_their_types
-    assert_equal %w[𝕜.Kind 𝕜.Named 𝕜.Ty], @bindings.derived.lines.filter_map { |l| l.split.last }
+    assert_equal(%w[𝕜.Kind 𝕜.Named 𝕜.Ty], @bindings.derived.lines.filter_map { |l| l.split.last })
   end
 
   def test_define_skips_known_types
     @bindings.define(TYPES.slice("𝕜.Kind")) { |_| flunk }
-    assert_equal 3, @bindings.derived.lines.count { |l| l.start_with?("deriving") }
+    assert_equal(3, @bindings.derived.lines.count { |l| l.start_with?("deriving") })
   end
 
   def test_define_leaves_out_a_type_lean_rejects
@@ -80,7 +80,7 @@ class BindingsTest < Minitest::Test
 
   def test_triple_in_lean_notation
     triple = t("Prod", t("Nat"), t("Prod", t("𝕜.Kind"), t("String")))
-    json = [1, ["mod", "𝓝"]]
+    json = [1, %w[mod 𝓝]]
     assert_equal json, @bindings.encode([1, @kind::Mod.new, "𝓝"], triple)
     assert_equal json, @bindings.encode([1, [@kind::Mod.new, "𝓝"]], triple)
     assert_equal [1, @kind::Mod.new, "𝓝"], @bindings.decode(json, triple)

@@ -60,7 +60,7 @@ class AxiomsIntegrationTest < Minitest::Test
   def test_declaration_axioms_of_broken_source
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::SourceError) { l.declaration_axioms("theorem 𝕜 : 1 = 1 := by\n  exact (rfl") }
-      assert_equal [[3, 0]], err.errors.map { |m| [m.line, m.column] }
+      assert_equal([[3, 0]], err.errors.map { |m| [m.line, m.column] })
       refute_includes err.message, "namespace"
 
       err = assert_raises(RbLean::SourceError) { l.declaration_axioms("theorem 𝕜 : True := trivial\n/- open") }

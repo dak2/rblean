@@ -97,7 +97,11 @@ class FakeDocumentTest < Minitest::Test
   def test_timeout_covers_waiting_for_another_call
     start_fake("slow") do |s|
       doc = s.document("A.lean")
-      first = Thread.new { doc.elaborate("x", timeout: 3) rescue $! }
+      first = Thread.new do
+        doc.elaborate("x", timeout: 3)
+      rescue StandardError => e
+        e
+      end
       sleep 0.3
       started = RbLean::Internal::Deadline.now
       err = assert_raises(RbLean::TimeoutError) { doc.goals("y", line: 1, column: 1, timeout: 0.3) }
@@ -127,13 +131,13 @@ class FakeDocumentTest < Minitest::Test
     end
   end
 
-  class Interrupted < Exception; end
+  class Interrupted < Exception; end # rubocop:disable Lint/InheritException
 
   def test_interrupted_change_is_sent_again
     start_fake do |s|
       doc = s.document("A.lean")
       assert doc.elaborate("fine").success?
-      s.instance_variable_get(:@protocol).singleton_class.define_method(:notify) do |*args, **kw|
+      s.instance_variable_get(:@protocol).singleton_class.define_method(:notify) do |*_args, **_kw|
         singleton_class.remove_method(:notify)
         raise Interrupted
       end
