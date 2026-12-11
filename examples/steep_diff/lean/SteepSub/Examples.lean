@@ -12,10 +12,15 @@ def str : Ty := .name "String"
 def void : Ty := .top
 
 /-- A proc with positional params only. -/
-def pos (req opt : List Ty) (rest : Option Ty) (ret : Ty) : Ty := .proc req opt rest [] [] none ret
+def pos (req opt : List Ty) (rest : Option Ty) (ret : Ty) : Ty := .proc req opt rest [] [] none none ret
 
 /-- A proc with keyword params only. -/
-def kw (kreq kopt : List (String × Ty)) (krest : Option Ty) : Ty := .proc [] [] none kreq kopt krest void
+def kw (kreq kopt : List (String × Ty)) (krest : Option Ty) : Ty := .proc [] [] none kreq kopt krest none void
+
+/-- A proc with a block only: `required` or optional, of type `^(param) -> void`. -/
+def blk (blk : Option (Bool × Ty)) : Ty := .proc [] [] none [] [] none blk void
+
+def takes (param : Ty) : Ty := pos [param] [] none void
 
 -- Params are contravariant: `^(Numeric) -> Integer` <: `^(Integer) -> Numeric`.
 #guard isSub anc (pos [num] [] none int) (pos [int] [] none num)
@@ -42,5 +47,13 @@ def kw (kreq kopt : List (String × Ty)) (krest : Option Ty) : Ty := .proc [] []
 #guard isSub anc (kw [] [("a", num)] (some num)) (kw [("a", int)] [] (some int))
 #guard !isSub anc (kw [] [("a", str)] (some num)) (kw [] [] (some int))
 #guard !isSub anc (kw [("a", int)] [] none) (kw [] [] (some int))
+
+-- Blocks. Steep 2.1.0 accepts an optional block for a required one without comparing their types.
+#guard isSub anc (blk (some (true, takes int))) (blk (some (true, takes num)))
+#guard !isSub anc (blk (some (true, takes num))) (blk (some (true, takes int)))
+#guard isSub anc (blk (some (false, takes int))) (blk none)
+#guard !isSub anc (blk (some (true, takes int))) (blk (some (false, takes int)))
+#guard !isSub anc (blk none) (blk (some (true, takes int)))
+#guard !isSub anc (blk (some (false, takes num))) (blk (some (true, takes int)))
 
 end SteepSub.Examples
