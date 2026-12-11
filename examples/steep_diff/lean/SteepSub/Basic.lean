@@ -6,10 +6,11 @@ inductive Ty where
   | name  : String → Ty
   | union : Ty → Ty → Ty
   | inter : Ty → Ty → Ty
-  /-- `proc req opt rest kreq kopt krest ret` is
-  `^(req..., ?opt..., *rest, kreq..., ?kopt..., **krest) -> ret`. -/
+  /-- `proc req opt rest kreq kopt krest blk ret` is
+  `^(req..., ?opt..., *rest, kreq..., ?kopt..., **krest) { blk } -> ret`.
+  `blk` is `(required, type)`, with the block's type as a proc. -/
   | proc  : List Ty → List Ty → Option Ty →
-            List (String × Ty) → List (String × Ty) → Option Ty → Ty → Ty
+            List (String × Ty) → List (String × Ty) → Option Ty → Option (Bool × Ty) → Ty → Ty
   deriving Repr, Inhabited
 
 /-- The type of the `i`-th positional argument, or `none` if a call cannot pass it. -/
@@ -29,8 +30,8 @@ variable (anc : String → String → Bool)
 
 /-- Declarative subtyping. Params are contravariant, the return is covariant.
 A proc may replace another when it accepts every call the other accepts
-(`req.length ≤ req'.length`, each slot the other can fill exists, and each keyword it
-requires the other requires too), and each such slot or keyword takes a supertype. -/
+(`req.length ≤ req'.length`, each slot the other can fill exists, and each keyword or block
+it requires the other requires too), and each such slot, keyword or block takes a supertype. -/
 inductive Sub : Ty → Ty → Prop where
   | refl    : Sub t t
   | trans   : Sub a b → Sub b c → Sub a c
@@ -51,8 +52,11 @@ inductive Sub : Ty → Ty → Prop where
               (∀ k, (kslot (kreq' ++ kopt') krest' k).isSome → (kslot (kreq ++ kopt) krest k).isSome) →
               (∀ k u t, kslot (kreq' ++ kopt') krest' k = some u → kslot (kreq ++ kopt) krest k = some t →
                 Sub u t) →
+              (blk.any (·.1) → blk'.any (·.1)) →
+              (blk'.isSome → blk.isSome) →
+              (∀ u t, blk' = some u → blk = some t → Sub u.2 t.2) →
               Sub r r' →
-              Sub (.proc req opt rest kreq kopt krest r) (.proc req' opt' rest' kreq' kopt' krest' r')
+              Sub (.proc req opt rest kreq kopt krest blk r) (.proc req' opt' rest' kreq' kopt' krest' blk' r')
 
 /-- Syntax-directed subtyping: `Sub` without `refl` and `trans`. -/
 inductive Alg : Ty → Ty → Prop where
@@ -73,8 +77,11 @@ inductive Alg : Ty → Ty → Prop where
               (∀ k, (kslot (kreq' ++ kopt') krest' k).isSome → (kslot (kreq ++ kopt) krest k).isSome) →
               (∀ k u t, kslot (kreq' ++ kopt') krest' k = some u → kslot (kreq ++ kopt) krest k = some t →
                 Alg u t) →
+              (blk.any (·.1) → blk'.any (·.1)) →
+              (blk'.isSome → blk.isSome) →
+              (∀ u t, blk' = some u → blk = some t → Alg u.2 t.2) →
               Alg r r' →
-              Alg (.proc req opt rest kreq kopt krest r) (.proc req' opt' rest' kreq' kopt' krest' r')
+              Alg (.proc req opt rest kreq kopt krest blk r) (.proc req' opt' rest' kreq' kopt' krest' blk' r')
 
 theorem sizeOf_kslot {kreq kopt : List (String × Ty)} {krest : Option Ty} {k : String} {t : Ty}
     (h : kslot (kreq ++ kopt) krest k = some t) :
@@ -119,7 +126,7 @@ def isSub (a b : Ty) : Bool :=
    | _ => false) ||
   (match a, b with
    | .name x, .name y => anc x y
-   | .proc req opt rest kreq kopt krest r, .proc req' opt' rest' kreq' kopt' krest' r' =>
+   | .proc req opt rest kreq kopt krest blk r, .proc req' opt' rest' kreq' kopt' krest' blk' r' =>
      decide (req.length ≤ req'.length) &&
      (List.range ((req ++ opt).length + (req' ++ opt').length + 1)).all (fun i =>
        match hu : slot (req' ++ opt') rest' i, ht : slot (req ++ opt) rest i with
@@ -145,6 +152,16 @@ def isSub (a b : Ty) : Bool :=
         have : sizeOf u < sizeOf krest' := by subst hu; simp
         have : sizeOf t < sizeOf krest := by subst ht; simp
         isSub u t) &&
+     (!blk.any (·.1) || blk'.any (·.1)) &&
+     (match hu : blk', ht : blk with
+      | none, _ => true
+      | some _, none => false
+      | some u, some t =>
+        have : sizeOf u.2 < sizeOf blk' := by subst hu; cases u; simp; omega
+        have : sizeOf t.2 < sizeOf blk := by subst ht; cases t; simp; omega
+        have : sizeOf u.2 < sizeOf u := by cases u; simp
+        have : sizeOf t.2 < sizeOf t := by cases t; simp
+        isSub u.2 t.2) &&
      isSub r r'
    | _, _ => false)
 termination_by sizeOf a + sizeOf b
