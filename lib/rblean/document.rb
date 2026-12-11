@@ -4,9 +4,9 @@ module RbLean
   class Document
     attr_reader :uri
 
-    def initialize(server, protocol, uri, timeout)
+    def initialize(server, uri, timeout)
       @server = server
-      @protocol = protocol
+      @protocol = nil
       @uri = uri
       @timeout = timeout
       # Not a Mutex: waiting for the document must end at the caller's deadline.
@@ -95,6 +95,7 @@ module RbLean
         raise ClosedError, "document is closed" if @closed
 
         @server.__send__(:ensure_open!)
+        follow_server!
         # Not resent when unchanged: goals after elaborate would otherwise make Lean elaborate the same text again.
         sync!(utf8, deadline) unless @opened && utf8 == @text
         @protocol.request("textDocument/waitForDiagnostics",
@@ -170,6 +171,16 @@ module RbLean
         end
         @text = text
       end
+    end
+
+    # Not didChange after a restart: the new lean has never seen this document.
+    def follow_server!
+      current = @server.__send__(:protocol)
+      return if current.equal?(@protocol)
+
+      @protocol = current
+      @opened = false
+      @text = nil
     end
 
     def reopen!

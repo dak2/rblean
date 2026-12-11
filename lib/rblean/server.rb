@@ -57,25 +57,18 @@ module RbLean
       # Not a Hash: an entry for every source ever bound would stay for the server's life.
       @bindings = ObjectSpace::WeakMap.new
       @bind_lock = Mutex.new
+      @launch_lock = Mutex.new
       @scratch_seq = 0
       @scratch_pool = Thread::Queue.new
 
       args = SERVER_ARGS + (strict ? STRICT_ARGS : [])
-      command = if project
-                  [File.join(File.dirname(toolchain.lean), "lake"), "serve", "--", *args]
-                else
-                  [toolchain.lean, "--server", *args]
-                end
-      @process = Internal::ChildProcess.new(command, chdir: @root, logger: @logger)
+      @command = if project
+                   [File.join(File.dirname(toolchain.lean), "lake"), "serve", "--", *args]
+                 else
+                   [toolchain.lean, "--server", *args]
+                 end
       Server.register(self)
-      transport = Internal::Transport.new(@process.stdout, @process.stdin, logger: @logger)
-      @protocol = Internal::Protocol.new(
-        transport,
-        on_notification: method(:handle_notification),
-        on_eof: method(:crash_error),
-        logger: @logger
-      )
-      start
+      launch
       scratch.times { @scratch_pool.push(new_scratch_document) }
     rescue StandardError
       @process&.terminate(grace: 0, term_grace: 1)
@@ -157,7 +150,7 @@ module RbLean
     def document(name)
       ensure_open!
       uri = uri_for(name.to_s)
-      @lock.synchronize { @documents[uri] ||= Document.new(self, @protocol, uri, @timeout) }
+      @lock.synchronize { @documents[uri] ||= Document.new(self, uri, @timeout) }
     end
 
     def close
@@ -167,14 +160,17 @@ module RbLean
         @closed = true
       end
       if Process.pid == @pid
-        begin
-          deadline = Internal::Deadline.after(5)
-          @protocol.request("shutdown", nil, timeout: deadline.remaining) unless @protocol.failed?
-          @protocol.notify("exit", nil, timeout: deadline.remaining) unless @protocol.failed?
-        rescue Error, IOError, SystemCallError
-          nil
+        # Not without the lock: a restart running now would leave the lean it starts behind.
+        @launch_lock.synchronize do
+          begin
+            deadline = Internal::Deadline.after(5)
+            @protocol.request("shutdown", nil, timeout: deadline.remaining) unless @protocol.failed?
+            @protocol.notify("exit", nil, timeout: deadline.remaining) unless @protocol.failed?
+          rescue Error, IOError, SystemCallError
+            nil
+          end
+          @process.terminate(grace: 5, term_grace: 2)
         end
-        @process.terminate(grace: 5, term_grace: 2)
       end
       Server.unregister(self)
       nil
@@ -183,6 +179,8 @@ module RbLean
     def closed? = @closed
 
     private
+
+    attr_reader :protocol
 
     def axioms_in(target, name, source, timeout) = timed("axioms") { print_axioms(target, name, source, timeout) }
 
@@ -330,33 +328,59 @@ module RbLean
 
     def lean_string(text) = "\"#{text.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
 
-    def start
-      @protocol.request("initialize", {
-                          "processId" => Process.pid,
-                          "rootUri" => file_uri(@root),
-                          "clientInfo" => { "name" => "rblean", "version" => RbLean::VERSION },
-                          "capabilities" => {
-                            "textDocument" => {
-                              "publishDiagnostics" => { "versionSupport" => true }
-                            }
-                          },
-                          "initializationOptions" => { "hasWidgets" => false }
-                        }, timeout: @timeout)
-      @protocol.notify("initialized", {}, timeout: @timeout)
+    def launch
+      process = Internal::ChildProcess.new(@command, chdir: @root, logger: @logger)
+      transport = Internal::Transport.new(process.stdout, process.stdin, logger: @logger)
+      protocol = Internal::Protocol.new(
+        transport,
+        on_notification: method(:handle_notification),
+        on_eof: -> { crash_error(process) },
+        logger: @logger
+      )
+      start(protocol)
+      @process = process
+      @protocol = protocol
+    rescue StandardError
+      process&.terminate(grace: 0, term_grace: 1)
+      raise
+    end
+
+    # Not raising the crash again: the call that met it already raised ServerCrashed, so the next one gets a new lean.
+    def restart
+      @launch_lock.synchronize do
+        next if @closed || !@protocol.failed?
+
+        @process.terminate(grace: 0, term_grace: 1)
+        launch
+      end
+    end
+
+    def start(protocol)
+      protocol.request("initialize", {
+                         "processId" => Process.pid,
+                         "rootUri" => file_uri(@root),
+                         "clientInfo" => { "name" => "rblean", "version" => RbLean::VERSION },
+                         "capabilities" => {
+                           "textDocument" => {
+                             "publishDiagnostics" => { "versionSupport" => true }
+                           }
+                         },
+                         "initializationOptions" => { "hasWidgets" => false }
+                       }, timeout: @timeout)
+      protocol.notify("initialized", {}, timeout: @timeout)
     end
 
     def ensure_open!
       raise ClosedError, "server is closed" if @closed
       raise ClosedError, "server was started in another process (fork is not supported)" if Process.pid != @pid
 
-      failure = @protocol.failure
-      raise failure if failure
+      restart if @protocol.failed?
     end
 
     def new_scratch_document
       n = @lock.synchronize { @scratch_seq += 1 }
       uri = uri_for("RbLeanScratch_#{Process.pid}_#{n}.lean")
-      doc = Document.new(self, @protocol, uri, @timeout)
+      doc = Document.new(self, uri, @timeout)
       @lock.synchronize { @documents[uri] = doc }
       doc
     end
@@ -401,9 +425,8 @@ module RbLean
       end
     end
 
-    def crash_error
-      status = @process.status(timeout: 2)
-      ServerCrashed.new(status, @process.stderr_tail)
+    def crash_error(process)
+      ServerCrashed.new(process.status(timeout: 2), process.stderr_tail)
     end
   end
 
