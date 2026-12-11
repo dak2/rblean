@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/dak2/rblean/compare/v0.7.0...v0.7.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* bind on Lean versions without Expr.containsMVar ([#91](https://github.com/dak2/rblean/issues/91)) ([ac3fda0](https://github.com/dak2/rblean/commit/ac3fda08fbb204d530f2249b074873585b60cc7f))
+
 ## [0.7.0](https://github.com/dak2/rblean/compare/v0.6.0...v0.7.0) (2026-12-11)
 
 
