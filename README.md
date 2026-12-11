@@ -14,7 +14,7 @@ Drive Lean from Ruby. RbLean talks LSP to the language server that ships with Le
 - Lean, installed with [elan](https://github.com/leanprover/elan). RbLean does not bundle it; elan picks the version each project's `lean-toolchain` asks for. RbLean looks for `lean` on `PATH`, then in `~/.elan/bin`.
 - No extra Lean packages: it uses the server Lean already has, so it follows your project's toolchain.
 - Ruby 4.0 or later.
-- Only tested on Linux so far; macOS has not been verified. `check` needs Linux, because `lake check` does.
+- Linux or macOS. `check` needs Linux, because `lake check` does.
 
 ## Installation
 
@@ -144,6 +144,29 @@ RbLean.start do |lean|
   simp.(Ty::Union.new(Ty::Name.new("𝕜"), Ty::Top.new))  # => #<data Ty::Name _1="𝕜">
 end
 ```
+
+Values map like this:
+
+| Lean | Ruby |
+| --- | --- |
+| `Nat`, `Int` | `Integer` |
+| `Float` | `Float`, `NaN` and `Infinity` included |
+| `String` | `String` |
+| `Bool` | `true`, `false` |
+| `List α`, `Array α` | `Array` |
+| `Option α` | the value, or `nil` for `none` |
+| `α × β × γ` | `[a, b, c]` |
+| a bound inductive or structure | its `Data` class |
+| any other type with `ToJson` and `FromJson` | its JSON, such as a `Hash` |
+
+`bind` raises `TermError` for:
+
+- a Lean core type, such as `Nat`
+- a type with indices, such as `Vec α n`
+- a polymorphic function, or one with an implicit argument or instance Lean cannot find
+- a type without `ToJson` or `FromJson`, such as `Char`, when the function is called
+
+Calling a bound function raises `TermError` when Lean rejects a value, `SourceError` when an error in the source keeps the function from running, and `ArgumentError` for a wrong number of arguments or a `Data` value bound on another source.
 
 ### Use a Lake project
 
