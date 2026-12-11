@@ -15,9 +15,13 @@ PARENTS = ([%w[Integer Numeric], %w[Numeric Object], %w[String Object], %w[Objec
            GENERICS.keys.map { [it, "Object"] }).freeze
 NAMES = %w[Integer Numeric String Object BasicObject].freeze
 KEYWORDS = %i[a b c].freeze
+VARS = %w[X Y].freeze
 
 class Gen
-  def initialize(rng) = @rng = rng
+  def initialize(rng)
+    @rng = rng
+    @vars = 0
+  end
 
   def pair
     sup = proc_type(2)
@@ -26,7 +30,34 @@ class Gen
     [sub, sup]
   end
 
+  # A method type `[bounds, body]`, with type params `[:var, i]` in `body`.
+  def method_pair
+    @vars = @rng.rand(1..VARS.size)
+    bounds = Array.new(@vars) { bound }
+    body = proc_type(2)
+    sub = [bounds.map { @rng.rand < 0.5 ? bound : it }, mutate(mutate(body))]
+    # Not only generic subs: a plain method that instantiates the params is the usual case.
+    if @rng.rand < 0.2
+      @vars = 0
+      sub = [[], mutate(instantiate(body, bounds))]
+    end
+    @vars = 0
+    [sub, [bounds, body]]
+  end
+
+  def bound = @rng.rand < 0.4 ? nil : NAMES.sample(random: @rng)
+
+  def instantiate(t, bounds)
+    case t
+    in [:var, i] then [:name, bounds[i] || NAMES.sample(random: @rng)]
+    in Array then t.map { instantiate(it, bounds) }
+    else t
+    end
+  end
+
   def type(depth)
+    return [:var, @rng.rand(@vars)] if @vars.positive? && @rng.rand < 0.3
+
     case @rng.rand(depth.zero? ? 4 : 7)
     when 0 then [:top]
     when 1 then [:bot]
@@ -114,12 +145,18 @@ end
 def rbs(t)
   case t[0]
   when :top, :bot then t[0].to_s
+  when :var then VARS[t[1]]
   when :name then t[2] ? "#{t[1]}[#{t[2].map { rbs(it) }.join(", ")}]" : t[1]
   when :union then "(#{rbs(t[1])} | #{rbs(t[2])})"
   when :inter then "(#{rbs(t[1])} & #{rbs(t[2])})"
   when :proc
     "(^#{function(t)})"
   end
+end
+
+def method_type((bounds, body))
+  params = bounds.each_with_index.map { |b, i| b ? "#{VARS[i]} < #{b}" : VARS[i] }
+  "#{"[#{params.join(", ")}] " unless bounds.empty?}#{function(body)}"
 end
 
 def function(t)
@@ -135,6 +172,7 @@ def lean_value(ty, t)
   case t[0]
   when :top then ty::Top.new
   when :bot then ty::Bot.new
+  when :var then ty::Var.new(t[1])
   when :name then ty::Name.new(t[1], (t[2] || []).map { lean_value(ty, it) })
   when :union then ty::Union.new(lean_value(ty, t[1]), lean_value(ty, t[2]))
   when :inter then ty::Inter.new(lean_value(ty, t[1]), lean_value(ty, t[2]))
@@ -163,28 +201,63 @@ def category(sub, sup)
   end
 end
 
+def method_category((bounds, body), (bounds2, body2), steep)
+  params = bounds.zip(bounds2)
+  flipped = params.any? { |b, b2| b && b2 && b != b2 }
+  if steep == :raised then "K: Steep raises UnsatisfiedInvariantError"
+  elsif steep
+    if flipped then "F: bounds are compared the wrong way: sub's narrower bound is accepted"
+    elsif params.any? { |b, b2| b && !b2 } then "G: sub's bound is accepted when super's param has none"
+    elsif (c = category(body, body2)) != "nested" then c
+    else "H: type params match any type"
+    end
+  elsif bounds.empty? then "I (Lean only): a plain sub is rejected when the check relates super's type params"
+  elsif params.any? { |b, b2| !b && b2 } then "J (Lean only): sub's unbounded param is rejected against super's bounded one"
+  elsif flipped then "F (Lean only): sub's wider bound is rejected"
+  else "Lean only"
+  end
+end
+
+def report(title, pairs, steep, lean, show, &category)
+  mismatches = pairs.zip(steep, lean).reject { |_, s, l| s == l }
+  puts "#{title}: #{pairs.size}, both subtypes: #{steep.zip(lean).count { |s, l| s == true && l }}, mismatches: #{mismatches.size}"
+  mismatches.group_by { |(a, b), s, _| category.(a, b, s) }.sort.each do |name, ms|
+    puts "#{name}: #{ms.size}"
+    ms.map(&:first).min_by(3) { |a, b| show.(a).size + show.(b).size }.each { |a, b| puts "  #{show.(a)} <: #{show.(b)}" }
+  end
+end
+
 seed = Integer(ARGV[0] || 1)
 count = Integer(ARGV[1] || 2000)
 gen = Gen.new(Random.new(seed))
 pairs = Array.new(count) { gen.pair }
+methods = Array.new(count) { gen.method_pair }
 oracle = SteepOracle.new(SIG)
 steep = pairs.map { |a, b| oracle.sub?(rbs(a), rbs(b)) }
+# Not one environment per pair: building one takes about a second.
+interfaces = methods.each_with_index.flat_map do |(a, b), i|
+  ["interface _S#{i} def m: #{method_type(a)} end", "interface _T#{i} def m: #{method_type(b)} end"]
+end
+oracle = SteepOracle.new(([SIG] + interfaces).join("\n"))
+steep_methods = methods.each_index.map { |i| oracle.sub?("::_S#{i}", "::_T#{i}") }
 
-lean = RbLean.start(project: File.join(__dir__, "lean"), timeout: 600) do |server|
+lean, lean_methods = RbLean.start(project: File.join(__dir__, "lean"), timeout: 600) do |server|
   ty = server.bind("SteepSub.Ty", "import SteepSub")
+  method = server.bind("SteepSub.Method", "import SteepSub")
   judge = server.bind("SteepSub.judge", "import SteepSub")
+  judge_methods = server.bind("SteepSub.judgeMethods", "import SteepSub")
   variance = server.bind("SteepSub.Variance", "import SteepSub")
   classes = GENERICS.map { |name, vs| [name, vs.map { variance.const_get(it.capitalize).new }] }
+  lean_method = ->((bounds, body)) { method.new(bounds, lean_value(ty, body)) }
   # Not one call per pair: each call costs about 0.1 s.
-  pairs.each_slice(500).flat_map do |slice|
+  [pairs.each_slice(500).flat_map do |slice|
     judge.(PARENTS, classes, slice.map { |a, b| [lean_value(ty, a), lean_value(ty, b)] })
-  end
+  end,
+   methods.each_slice(500).flat_map do |slice|
+     judge_methods.(PARENTS, classes, slice.map { |a, b| [lean_method.(a), lean_method.(b)] })
+   end]
 end
 
-mismatches = pairs.zip(steep, lean).reject { |_, s, l| s == l }
-puts "seed: #{seed}, pairs: #{count}, both subtypes: #{steep.zip(lean).count { |s, l| s && l }}, mismatches: #{mismatches.size}"
-puts "Lean only: #{mismatches.count { |_, s, l| !s && l }}"
-mismatches.group_by { |(a, b), s, _| s ? category(a, b) : "Lean only" }.sort.each do |name, ms|
-  puts "#{name}: #{ms.size}"
-  ms.map(&:first).min_by(3) { |a, b| rbs(a).size + rbs(b).size }.each { |a, b| puts "  #{rbs(a)} <: #{rbs(b)}" }
-end
+puts "seed: #{seed}"
+report("procs", pairs, steep, lean, method(:rbs)) { |a, b, s| s ? category(a, b) : "Lean only" }
+report("methods", methods, steep_methods, lean_methods, method(:method_type), &method(:method_category))

@@ -20,6 +20,8 @@ inductive Ty where
   | top | bot
   /-- `name x args` is `x[args...]`. -/
   | name  : String → List Ty → Ty
+  /-- `var i` is the method's `i`-th type param. -/
+  | var   : Nat → Ty
   | union : Ty → Ty → Ty
   | inter : Ty → Ty → Ty
   /-- `proc req opt rest kreq kopt krest blk ret` is
@@ -43,10 +45,14 @@ def kslot (ks : List (String × Ty)) (krest : Option Ty) (k : String) : Option T
 
 -- `anc x y`: class `x` is `y` or a descendant of `y`. `var x i`: the variance of `x`'s `i`-th param.
 -- Not substituted into superclass args: only classes with no params have generic ancestors here.
-variable (anc : String → String → Bool) (var : String → Nat → Variance)
+-- `bnd i`: the upper bound of type param `i`, a class with no params.
+-- Not any type as a bound: a bound with params could mention the param it bounds, and the checker
+-- would loop.
+variable (anc : String → String → Bool) (var : String → Nat → Variance) (bnd : Nat → Option String)
 
 /-- Declarative subtyping. A class instance is a subtype of an ancestor with no args,
 or of the same class with args related by each param's variance.
+A type param is a subtype of what its bound is a subtype of.
 Proc params are contravariant, the return is covariant.
 A proc may replace another when it accepts every call the other accepts
 (`req.length ≤ req'.length`, each slot the other can fill exists, and each keyword or block
@@ -55,6 +61,7 @@ inductive Sub : Ty → Ty → Prop where
   | refl    : Sub t t
   | trans   : Sub a b → Sub b c → Sub a c
   | top     : Sub a .top
+  | varUp   : bnd i = some c → Sub (.name c []) t → Sub (.var i) t
   | bot     : Sub .bot b
   | name    : anc x y = true → Sub (.name x as) (.name y [])
   | app     : as.length = bs.length →
@@ -81,9 +88,11 @@ inductive Sub : Ty → Ty → Prop where
               Sub r r' →
               Sub (.proc req opt rest kreq kopt krest blk r) (.proc req' opt' rest' kreq' kopt' krest' blk' r')
 
-/-- Syntax-directed subtyping: `Sub` without `refl` and `trans`. -/
+/-- Syntax-directed subtyping: `Sub` without `refl` and `trans`, but with `refl` on type params. -/
 inductive Alg : Ty → Ty → Prop where
+  | var     : Alg (.var i) (.var i)
   | top     : Alg a .top
+  | varUp   : bnd i = some c → Alg (.name c []) t → Alg (.var i) t
   | bot     : Alg .bot b
   | name    : anc x y = true → Alg (.name x as) (.name y [])
   | app     : as.length = bs.length →
@@ -152,6 +161,12 @@ def isSub (a b : Ty) : Bool :=
    | .inter b₁ b₂ => isSub a b₁ && isSub a b₂
    | _ => false) ||
   (match a, b with
+   | .var i, .var j => i == j
+   -- Not `isSub (.name c []) b`: it is not smaller than `.var i`, so it would not terminate.
+   | .var i, .name y bs =>
+     match bnd i with
+     | some c => bs.isEmpty && (anc c y || c == y)
+     | none => false
    | .name x as, .name y bs =>
      (bs.isEmpty && anc x y) ||
      (x == y && as.length == bs.length &&

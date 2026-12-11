@@ -2,7 +2,7 @@ import SteepSub.Basic
 
 namespace SteepSub
 
-variable (anc : String → String → Bool) (var : String → Nat → Variance)
+variable (anc : String → String → Bool) (var : String → Nat → Variance) (bnd : Nat → Option String)
 
 /-! ## Slot helpers -/
 
@@ -79,20 +79,20 @@ theorem kw_iff {kreq kopt kreq' kopt' : List (String × Ty)} {krest krest' : Opt
 theorem isSub_proc_iff {req opt req' opt' : List Ty} {rest rest' : Option Ty}
     {kreq kopt kreq' kopt' : List (String × Ty)} {krest krest' : Option Ty}
     {blk blk' : Option (Bool × Ty)} {r r' : Ty} :
-    isSub anc var (.proc req opt rest kreq kopt krest blk r)
+    isSub anc var bnd (.proc req opt rest kreq kopt krest blk r)
       (.proc req' opt' rest' kreq' kopt' krest' blk' r') = true ↔
       req.length ≤ req'.length ∧
       (∀ i, (slot (req' ++ opt') rest' i).isSome → (slot (req ++ opt) rest i).isSome) ∧
       (∀ i u t, slot (req' ++ opt') rest' i = some u → slot (req ++ opt) rest i = some t →
-        isSub anc var u t = true) ∧
+        isSub anc var bnd u t = true) ∧
       (∀ k, k ∈ kreq.map (·.1) → k ∈ kreq'.map (·.1)) ∧
       (∀ k, (kslot (kreq' ++ kopt') krest' k).isSome → (kslot (kreq ++ kopt) krest k).isSome) ∧
       (∀ k u t, kslot (kreq' ++ kopt') krest' k = some u → kslot (kreq ++ kopt) krest k = some t →
-        isSub anc var u t = true) ∧
+        isSub anc var bnd u t = true) ∧
       (blk.any (·.1) = true → blk'.any (·.1) = true) ∧
       (blk'.isSome → blk.isSome) ∧
-      (∀ u t, blk' = some u → blk = some t → isSub anc var u.2 t.2 = true) ∧
-      isSub anc var r r' = true := by
+      (∀ u t, blk' = some u → blk = some t → isSub anc var bnd u.2 t.2 = true) ∧
+      isSub anc var bnd r r' = true := by
   rw [isSub.eq_def]
   simp only [Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, List.mem_range,
     Bool.false_eq_true, or_false, false_or, decide_eq_true_eq]
@@ -103,31 +103,31 @@ theorem isSub_proc_iff {req opt req' opt' : List Ty} {rest rest' : Option Ty}
     have key : ∀ i, (match hu : slot (req' ++ opt') rest' i, ht : slot (req ++ opt) rest i with
         | none, _ => true
         | some _, none => false
-        | some u, some t => isSub anc var u t) = true := by
+        | some u, some t => isSub anc var bnd u t) = true := by
       intro i
       have := hall (min i ((req ++ opt).length + (req' ++ opt').length)) (by omega)
       rwa [slot_min hN, slot_min hN'] at this
     have r1 : krest'.isSome → krest.isSome := by
       intro h; split at hkr <;> simp_all
-    have r3 : ∀ u t, krest' = some u → krest = some t → isSub anc var u t = true := by
+    have r3 : ∀ u t, krest' = some u → krest = some t → isSub anc var bnd u t = true := by
       intro u t hu ht; split at hkr <;> simp_all
     have r2 : ∀ k ∈ (kreq ++ kopt ++ kreq' ++ kopt').map (·.1),
         ((kslot (kreq' ++ kopt') krest' k).isSome → (kslot (kreq ++ kopt) krest k).isSome) ∧
         ∀ u t, kslot (kreq' ++ kopt') krest' k = some u → kslot (kreq ++ kopt) krest k = some t →
-          isSub anc var u t = true := by
+          isSub anc var bnd u t = true := by
       intro k hk
       have := hkw k hk
       constructor
       · intro h; split at this <;> simp_all
       · intro u t hu ht; split at this <;> simp_all
-    obtain ⟨hks, hkt⟩ := (kw_iff (P := fun u t => isSub anc var u t = true)).mp ⟨r1, r2, r3⟩
+    obtain ⟨hks, hkt⟩ := (kw_iff (P := fun u t => isSub anc var bnd u t = true)).mp ⟨r1, r2, r3⟩
     have b1 : blk.any (·.1) = true → blk'.any (·.1) = true := by
       intro h; rcases hb1 with h1 | h1
       · simp [h] at h1
       · exact h1
     have b2 : blk'.isSome → blk.isSome := by
       intro h; split at hb <;> simp_all
-    have b3 : ∀ u t, blk' = some u → blk = some t → isSub anc var u.2 t.2 = true := by
+    have b3 : ∀ u t, blk' = some u → blk = some t → isSub anc var bnd u.2 t.2 = true := by
       intro u t hu ht; split at hb <;> simp_all
     refine ⟨hl, fun i hi => ?_, fun i u t hu ht => ?_,
       fun k hk => by simpa [List.contains_iff_mem] using hreq k hk, hks, hkt, b1, b2, b3, hr⟩
@@ -138,7 +138,7 @@ theorem isSub_proc_iff {req opt req' opt' : List Ty} {rest rest' : Option Ty}
       clear hall hreq hkw hkr hb1 hb r1 r2 r3 hks hkt b1 b2 b3
       split at this <;> simp_all
   · rintro ⟨hl, hs, ht, hreq, hks, hkt, hb1, hb2, hb3, hr⟩
-    obtain ⟨r1, r2, r3⟩ := (kw_iff (P := fun u t => isSub anc var u t = true)).mpr ⟨hks, hkt⟩
+    obtain ⟨r1, r2, r3⟩ := (kw_iff (P := fun u t => isSub anc var bnd u t = true)).mpr ⟨hks, hkt⟩
     refine ⟨⟨⟨⟨⟨⟨⟨hl, fun i _ => ?_⟩, fun k hk => ?_⟩, fun k hk => ?_⟩, ?_⟩, ?_⟩, ?_⟩, hr⟩
     · clear r1 r2 r3 hks hkt hb1 hb2 hb3 hreq
       split
@@ -166,12 +166,12 @@ theorem isSub_proc_iff {req opt req' opt' : List Ty} {rest rest' : Option Ty}
         · exact hb3 _ _ hbk hbs
 
 theorem isSub_name_iff {x y : String} {as bs : List Ty} :
-    isSub anc var (.name x as) (.name y bs) = true ↔
+    isSub anc var bnd (.name x as) (.name y bs) = true ↔
       (bs = [] ∧ anc x y = true) ∨
       (x = y ∧ as.length = bs.length ∧
-        (∀ i p q, as[i]? = some p → bs[i]? = some q → (var x i).up = true → isSub anc var p q = true) ∧
+        (∀ i p q, as[i]? = some p → bs[i]? = some q → (var x i).up = true → isSub anc var bnd p q = true) ∧
         (∀ i p q, as[i]? = some p → bs[i]? = some q → (var x i).down = true →
-          isSub anc var q p = true)) := by
+          isSub anc var bnd q p = true)) := by
   rw [isSub.eq_def]
   simp only [Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, List.mem_range,
     Bool.false_eq_true, or_false, false_or, List.isEmpty_iff, beq_iff_eq]
@@ -204,16 +204,33 @@ theorem isSub_name_iff {x y : String} {as bs : List Ty} :
     · rfl
     · rfl
 
-theorem Alg.isSub_eq_true {a b : Ty} (h : Alg anc var a b) : isSub anc var a b = true := by
+theorem isSub_var_of_name {i : Nat} {c : String} {t : Ty} (hb : bnd i = some c)
+    (h : Alg anc var bnd (.name c []) t) : isSub anc var bnd (.var i) t = true := by
+  generalize hA : Ty.name c [] = A at h
+  induction h with
+  | top => rw [isSub.eq_def]; simp
+  | name hxy => cases hA; rw [isSub.eq_def]; simp [hb, hxy]
+  | @app as bs x hl _ _ _ _ =>
+    cases hA
+    cases bs with
+    | nil => rw [isSub.eq_def]; simp [hb]
+    | cons => simp at hl
+  | unionR₁ _ ih => rw [isSub.eq_def]; simp [ih hA]
+  | unionR₂ _ ih => rw [isSub.eq_def]; simp [ih hA]
+  | interR _ _ ih1 ih2 => rw [isSub.eq_def]; simp [ih1 hA, ih2 hA]
+  | _ => cases hA
+
+theorem Alg.isSub_eq_true {a b : Ty} (h : Alg anc var bnd a b) : isSub anc var bnd a b = true := by
   induction h with
   | proc hl hs _ hk hks _ hb1 hb2 _ _ ih ihk ihb ihr =>
-    exact (isSub_proc_iff anc var).mpr ⟨hl, hs, ih, hk, hks, ihk, hb1, hb2, ihb, ihr⟩
-  | name h => exact (isSub_name_iff anc var).mpr (Or.inl ⟨rfl, h⟩)
-  | app hl _ _ ihu ihd => exact (isSub_name_iff anc var).mpr (Or.inr ⟨rfl, hl, ihu, ihd⟩)
+    exact (isSub_proc_iff anc var bnd).mpr ⟨hl, hs, ih, hk, hks, ihk, hb1, hb2, ihb, ihr⟩
+  | name h => exact (isSub_name_iff anc var bnd).mpr (Or.inl ⟨rfl, h⟩)
+  | varUp hb h _ => exact isSub_var_of_name anc var bnd hb h
+  | app hl _ _ ihu ihd => exact (isSub_name_iff anc var bnd).mpr (Or.inr ⟨rfl, hl, ihu, ihd⟩)
   | _ => unfold SteepSub.isSub; simp_all
 
 theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
-    SteepSub.isSub anc var a b = true → Alg anc var a b := by
+    SteepSub.isSub anc var bnd a b = true → Alg anc var bnd a b := by
   intro n
   induction n with
   | zero => intro a b hn; omega
@@ -246,9 +263,18 @@ theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
       exact .interR (IH _ _ (by simp at hn; omega) h.1) (IH _ _ (by simp at hn; omega) h.2)
     | _ => simp at h
   · cases a <;> cases b <;> simp only [Bool.false_eq_true] at h
+    case var.var i j => simp at h; subst h; exact .var
+    case var.name i y bs =>
+      split at h
+      · rename_i c hb
+        simp only [Bool.and_eq_true, Bool.or_eq_true, List.isEmpty_iff, beq_iff_eq] at h
+        obtain ⟨rfl, h | rfl⟩ := h
+        · exact .varUp hb (.name h)
+        · exact .varUp hb (.app rfl (fun _ _ _ h => by simp at h) (fun _ _ _ h => by simp at h))
+      · simp at h
     case name.name x as y bs =>
       simp at hn
-      rcases (isSub_name_iff anc var).mp h0 with ⟨rfl, hxy⟩ | ⟨rfl, hl, hu, hd⟩
+      rcases (isSub_name_iff anc var bnd).mp h0 with ⟨rfl, hxy⟩ | ⟨rfl, hl, hu, hd⟩
       · exact .name hxy
       · refine .app hl (fun i p q hp hq hv => ?_) (fun i p q hp hq hv => ?_)
         all_goals
@@ -257,7 +283,7 @@ theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
         · exact IH _ _ (by omega) (hu i p q hp hq hv)
         · exact IH _ _ (by omega) (hd i p q hp hq hv)
     case proc.proc req opt rest kreq kopt krest blk r req' opt' rest' kreq' kopt' krest' blk' r' =>
-      obtain ⟨hl, hs, ht, hk, hks, hkt, hb1, hb2, hbt, hr⟩ := (isSub_proc_iff anc var).mp h0
+      obtain ⟨hl, hs, ht, hk, hks, hkt, hb1, hb2, hbt, hr⟩ := (isSub_proc_iff anc var bnd).mp h0
       simp at hn
       refine .proc hl hs (fun i u t hu ht' => ?_) hk hks (fun k u t hu ht' => ?_) hb1 hb2
         (fun u t hu ht' => ?_) (IH _ _ (by omega) hr)
@@ -272,14 +298,15 @@ theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
         have : sizeOf t.2 < sizeOf t := by cases t; simp
         exact IH _ _ (by simp at hn; omega) (hbt _ _ rfl rfl)
 
-theorem Alg.of_isSub {a b : Ty} (h : SteepSub.isSub anc var a b = true) : Alg anc var a b :=
-  Alg.of_isSub_aux anc var _ a b (Nat.lt_succ_self _) h
+theorem Alg.of_isSub {a b : Ty} (h : SteepSub.isSub anc var bnd a b = true) : Alg anc var bnd a b :=
+  Alg.of_isSub_aux anc var bnd _ a b (Nat.lt_succ_self _) h
 
 /-! ## `Alg` is reflexive and transitive -/
 
-theorem Alg.refl (hr : ∀ x, anc x x = true) : ∀ t, Alg anc var t t
+theorem Alg.refl (hr : ∀ x, anc x x = true) : ∀ t, Alg anc var bnd t t
   | .top => .top
   | .bot => .bot
+  | .var _ => .var
   | .name x as => .app rfl
       (fun i p q hp hq _ => by
         have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hp)
@@ -307,7 +334,7 @@ decreasing_by all_goals simp_wf; omega
 
 /-- Cut elimination, by induction on the size of the middle type. -/
 theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true) :
-    ∀ n b, sizeOf b < n → ∀ {a c}, Alg anc var a b → Alg anc var b c → Alg anc var a c := by
+    ∀ n b, sizeOf b < n → ∀ {a c}, Alg anc var bnd a b → Alg anc var bnd b c → Alg anc var bnd a c := by
   intro n
   induction n with
   | zero => intro b hb; omega
@@ -315,6 +342,8 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
     intro b hb a c h1 h2
     induction h1 generalizing c with
     | bot => exact .bot
+    | var => exact h2
+    | varUp hc _ ih => exact .varUp hc (ih hb h2)
     | unionL _ _ ih1 ih2 => exact .unionL (ih1 hb h2) (ih2 hb h2)
     | interL₁ _ ih => exact .interL₁ (ih hb h2)
     | interL₂ _ ih => exact .interL₂ (ih hb h2)
@@ -422,13 +451,15 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
       | _ => cases hB
 
 theorem Alg.trans (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
-    {a b c : Ty} (h1 : Alg anc var a b) (h2 : Alg anc var b c) : Alg anc var a c :=
-  Alg.trans_aux anc var ht _ b (Nat.lt_succ_self _) h1 h2
+    {a b c : Ty} (h1 : Alg anc var bnd a b) (h2 : Alg anc var bnd b c) : Alg anc var bnd a c :=
+  Alg.trans_aux anc var bnd ht _ b (Nat.lt_succ_self _) h1 h2
 
 /-! ## `Sub` and `Alg` agree -/
 
-theorem Alg.toSub {a b : Ty} (h : Alg anc var a b) : Sub anc var a b := by
+theorem Alg.toSub {a b : Ty} (h : Alg anc var bnd a b) : Sub anc var bnd a b := by
   induction h with
+  | var => exact .refl
+  | varUp hb _ ih => exact .varUp hb ih
   | top => exact .top
   | bot => exact .bot
   | name h => exact .name h
@@ -443,10 +474,11 @@ theorem Alg.toSub {a b : Ty} (h : Alg anc var a b) : Sub anc var a b := by
 
 theorem Sub.toAlg (hr : ∀ x, anc x x = true)
     (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
-    {a b : Ty} (h : Sub anc var a b) : Alg anc var a b := by
+    {a b : Ty} (h : Sub anc var bnd a b) : Alg anc var bnd a b := by
   induction h with
-  | refl => exact Alg.refl anc var hr _
-  | trans _ _ ih1 ih2 => exact Alg.trans anc var ht ih1 ih2
+  | refl => exact Alg.refl anc var bnd hr _
+  | trans _ _ ih1 ih2 => exact Alg.trans anc var bnd ht ih1 ih2
+  | varUp hb _ ih => exact .varUp hb ih
   | top => exact .top
   | bot => exact .bot
   | name h => exact .name h
@@ -467,17 +499,17 @@ variable (hr : ∀ x, anc x x = true)
 include hr ht
 
 /-- The checker is sound and complete for the declarative rules. -/
-theorem isSub_iff_Sub {a b : Ty} : isSub anc var a b = true ↔ Sub anc var a b :=
-  ⟨fun h => (Alg.of_isSub anc var h).toSub, fun h => (h.toAlg anc var hr ht).isSub_eq_true⟩
+theorem isSub_iff_Sub {a b : Ty} : isSub anc var bnd a b = true ↔ Sub anc var bnd a b :=
+  ⟨fun h => (Alg.of_isSub anc var bnd h).toSub, fun h => (h.toAlg anc var bnd hr ht).isSub_eq_true⟩
 
 end
 
 theorem isSub_trans (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
-    {a b c : Ty} (h1 : isSub anc var a b = true) (h2 : isSub anc var b c = true) :
-    isSub anc var a c = true :=
-  (Alg.trans anc var ht (Alg.of_isSub anc var h1) (Alg.of_isSub anc var h2)).isSub_eq_true
+    {a b c : Ty} (h1 : isSub anc var bnd a b = true) (h2 : isSub anc var bnd b c = true) :
+    isSub anc var bnd a c = true :=
+  (Alg.trans anc var bnd ht (Alg.of_isSub anc var bnd h1) (Alg.of_isSub anc var bnd h2)).isSub_eq_true
 
-theorem isSub_refl (hr : ∀ x, anc x x = true) (t : Ty) : isSub anc var t t = true :=
-  (Alg.refl anc var hr t).isSub_eq_true
+theorem isSub_refl (hr : ∀ x, anc x x = true) (t : Ty) : isSub anc var bnd t t = true :=
+  (Alg.refl anc var bnd hr t).isSub_eq_true
 
 end SteepSub
