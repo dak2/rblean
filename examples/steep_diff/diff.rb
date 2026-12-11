@@ -5,6 +5,7 @@ require_relative "steep_oracle"
 
 PARENTS = [%w[Integer Numeric], %w[Numeric Object], %w[String Object], %w[Object BasicObject]].freeze
 NAMES = PARENTS.flatten.uniq.freeze
+KEYWORDS = %i[a b c].freeze
 
 class Gen
   def initialize(rng) = @rng = rng
@@ -29,26 +30,40 @@ class Gen
 
   def proc_type(depth)
     list = -> { Array.new(@rng.rand(3)) { type(depth - 1) } }
-    [:proc, list.(), list.(), @rng.rand(2).zero? ? nil : type(depth - 1), type(depth - 1)]
+    maybe = -> { @rng.rand(2).zero? ? nil : type(depth - 1) }
+    kreq, kopt = KEYWORDS.sample(@rng.rand(4), random: @rng).map { [it, type(depth - 1)] }.partition { @rng.rand(2).zero? }
+    [:proc, list.(), list.(), maybe.(), kreq, kopt, maybe.(), type(depth - 1)]
   end
 
   def mutate(t)
     return t unless t[0] == :proc
 
-    _, req, opt, rest, ret = t
-    req = req.dup
-    opt = opt.dup
-    case @rng.rand(6)
+    _, req, opt, rest, kreq, kopt, krest, ret = t
+    req, opt, kreq, kopt = [req, opt, kreq, kopt].map(&:dup)
+    case @rng.rand(12)
     when 0 then opt.unshift(req.pop) unless req.empty?
     when 1 then req.push(opt.shift) unless opt.empty?
     when 2 then rest = rest ? nil : (req + opt).last || [:name, "Integer"]
     when 3 then (req.empty? ? opt : req).pop
     when 4 then req.push(rest || [:name, "Integer"])
-    else
+    when 5
       list = [req, opt].reject(&:empty?).sample(random: @rng)
       list[@rng.rand(list.size)] = [:name, NAMES.sample(random: @rng)] if list
+    when 6 then kopt.push(kreq.shift) unless kreq.empty?
+    when 7 then kreq.push(kopt.shift) unless kopt.empty?
+    when 8 then krest = krest ? nil : (kreq + kopt).last&.last || [:name, "Integer"]
+    when 9 then [kreq, kopt].reject(&:empty?).sample(random: @rng)&.pop
+    when 10
+      free = KEYWORDS - (kreq + kopt).map(&:first)
+      [kreq, kopt].sample(random: @rng).push([free.first, krest || [:name, "Integer"]]) unless free.empty?
+    else
+      list = [kreq, kopt].reject(&:empty?).sample(random: @rng)
+      if list
+        i = @rng.rand(list.size)
+        list[i] = [list[i][0], [:name, NAMES.sample(random: @rng)]]
+      end
     end
-    [:proc, req, opt, rest, ret]
+    [:proc, req, opt, rest, kreq, kopt, krest, ret]
   end
 end
 
@@ -59,8 +74,10 @@ def rbs(t)
   when :union then "(#{rbs(t[1])} | #{rbs(t[2])})"
   when :inter then "(#{rbs(t[1])} & #{rbs(t[2])})"
   when :proc
-    _, req, opt, rest, ret = t
-    params = req.map { |x| rbs(x) } + opt.map { |x| "?#{rbs(x)}" } + (rest ? ["*#{rbs(rest)}"] : [])
+    _, req, opt, rest, kreq, kopt, krest, ret = t
+    params = req.map { |x| rbs(x) } + opt.map { |x| "?#{rbs(x)}" } + (rest ? ["*#{rbs(rest)}"] : []) +
+             kreq.map { |k, x| "#{k}: #{rbs(x)}" } + kopt.map { |k, x| "?#{k}: #{rbs(x)}" } +
+             (krest ? ["**#{rbs(krest)}"] : [])
     "(^(#{params.join(", ")}) -> #{rbs(ret)})"
   end
 end
@@ -73,19 +90,24 @@ def lean_value(ty, t)
   when :union then ty::Union.new(lean_value(ty, t[1]), lean_value(ty, t[2]))
   when :inter then ty::Inter.new(lean_value(ty, t[1]), lean_value(ty, t[2]))
   when :proc
-    _, req, opt, rest, ret = t
-    ty::Proc.new(req.map { |x| lean_value(ty, x) }, opt.map { |x| lean_value(ty, x) },
-                 rest && lean_value(ty, rest), lean_value(ty, ret))
+    _, req, opt, rest, kreq, kopt, krest, ret = t
+    list = ->(xs) { xs.map { lean_value(ty, it) } }
+    keywords = ->(ks) { ks.map { |k, x| [k.to_s, lean_value(ty, x)] } }
+    ty::Proc.new(list.(req), list.(opt), rest && lean_value(ty, rest),
+                 keywords.(kreq), keywords.(kopt), krest && lean_value(ty, krest), lean_value(ty, ret))
   end
 end
 
 def category(sub, sup)
-  _, req, opt, rest, = sub
-  _, req2, opt2, rest2, = sup
   return "nested" if sub[0] != :proc || sup[0] != :proc
 
+  _, req, opt, rest, kreq, kopt, krest = sub
+  _, req2, opt2, rest2, kreq2, kopt2, krest2 = sup
   if req.size > req2.size then "A: sub requires more positional args than super"
   elsif rest && rest2 && (req2 + opt2).size > (req + opt).size then "B: super params past sub's list not checked against sub's rest"
+  elsif krest2 && !krest then "C: super takes **rest, sub does not"
+  elsif krest2 && ((kreq + kopt).map(&:first) - (kreq2 + kopt2).map(&:first)).any?
+    "D: super's **rest is not checked against keywords only sub names"
   else "nested"
   end
 end

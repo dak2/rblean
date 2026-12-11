@@ -2,7 +2,7 @@
 
 Compares Steep's subtyping with `SteepSub.isSub`, a checker proven in Lean, on random RBS proc types.
 
-`lean/` (SteepSub) models top, bot, nominal, union, intersection, and procs with required, optional, and rest params. Params are contravariant, the return is covariant.
+`lean/` (SteepSub) models top, bot, nominal, union, intersection, and procs with required, optional, and rest params, positional and keyword. Params are contravariant, the return is covariant.
 
 - `Sub`: declarative rules, including `refl` and `trans`.
 - `isSub`: trans-free checker. `isSub_iff_Sub`, `isSub_refl`, `isSub_trans` are proven without `sorry`.
@@ -19,3 +19,7 @@ With Steep 2.1.0, every mismatch is a pair Steep accepts and SteepSub rejects:
 
 - A: the sub proc requires more positional args than the super proc allows, e.g. `^(Integer) -> top <: ^(?Integer) -> top`.
 - B: both have a rest param, and super params past the sub's list are not checked against the sub's rest, e.g. `^(*bot) -> top <: ^(Integer, *bot) -> top`.
+- C: the super proc takes `**rest` and the sub proc does not, e.g. `^() -> top <: ^(**Integer) -> top`.
+- D: the super proc's `**rest` is not checked against keywords only the sub proc names, e.g. `^(?a: Integer, **top) -> top <: ^(**top) -> top`.
+
+C and D come from [`match_params`](https://github.com/soutaro/steep/blob/v2.1.0/lib/steep/subtyping/check.rb#L1085-L1087), which compares `**rest` only when both procs have one.

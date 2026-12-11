@@ -18,20 +18,83 @@ theorem slot_min {ps : List Ty} {rest : Option Ty} {N : Nat} (h : ps.length ≤ 
 
 /-! ## The checker decides `Alg` -/
 
-theorem isSub_proc_iff {req opt req' opt' : List Ty} {rest rest' : Option Ty} {r r' : Ty} :
-    isSub anc (.proc req opt rest r) (.proc req' opt' rest' r') = true ↔
+theorem kslot_not_mem {ks : List (String × Ty)} {krest : Option Ty} {k : String}
+    (h : k ∉ ks.map (·.1)) : kslot ks krest k = krest := by
+  have : ks.find? (·.1 == k) = none := by
+    rw [List.find?_eq_none]
+    intro x hx hb
+    exact h (List.mem_map.mpr ⟨x, hx, by simpa using hb⟩)
+  simp [kslot, this]
+
+theorem le_sum_of_mem {L : List String} {x : String} (hx : x ∈ L) :
+    x.length ≤ (L.map String.length).sum := by
+  induction L with
+  | nil => cases hx
+  | cons y L ih =>
+    simp only [List.mem_cons] at hx
+    simp only [List.map_cons, List.sum_cons]
+    rcases hx with rfl | hx
+    · omega
+    · have := ih hx; omega
+
+theorem exists_fresh (L : List String) : ∃ k, k ∉ L := by
+  refine ⟨"".pushn 'a' ((L.map String.length).sum + 1), fun hk => ?_⟩
+  have := le_sum_of_mem hk
+  simp at this
+  omega
+
+/-- The keyword checks over named keywords and the `**` rests decide the rule's premises. -/
+theorem kw_iff {kreq kopt kreq' kopt' : List (String × Ty)} {krest krest' : Option Ty}
+    (P : Ty → Ty → Prop) :
+    ((krest'.isSome → krest.isSome) ∧
+      (∀ k ∈ (kreq ++ kopt ++ kreq' ++ kopt').map (·.1),
+        ((kslot (kreq' ++ kopt') krest' k).isSome → (kslot (kreq ++ kopt) krest k).isSome) ∧
+        ∀ u t, kslot (kreq' ++ kopt') krest' k = some u → kslot (kreq ++ kopt) krest k = some t → P u t) ∧
+      (∀ u t, krest' = some u → krest = some t → P u t)) ↔
+    ((∀ k, (kslot (kreq' ++ kopt') krest' k).isSome → (kslot (kreq ++ kopt) krest k).isSome) ∧
+      (∀ k u t, kslot (kreq' ++ kopt') krest' k = some u → kslot (kreq ++ kopt) krest k = some t →
+        P u t)) := by
+  have hS' : ∀ k, k ∉ (kreq ++ kopt ++ kreq' ++ kopt').map (·.1) →
+      kslot (kreq' ++ kopt') krest' k = krest' := fun k hk =>
+    kslot_not_mem (fun h => hk (by simp only [List.map_append, List.mem_append] at h ⊢; rcases h with h | h <;> simp [h]))
+  have hS : ∀ k, k ∉ (kreq ++ kopt ++ kreq' ++ kopt').map (·.1) →
+      kslot (kreq ++ kopt) krest k = krest := fun k hk =>
+    kslot_not_mem (fun h => hk (by simp only [List.map_append, List.mem_append] at h ⊢; rcases h with h | h <;> simp [h]))
+  constructor
+  · rintro ⟨hr, hL, ht⟩
+    have key : ∀ k, ((kslot (kreq' ++ kopt') krest' k).isSome → (kslot (kreq ++ kopt) krest k).isSome) ∧
+        ∀ u t, kslot (kreq' ++ kopt') krest' k = some u → kslot (kreq ++ kopt) krest k = some t →
+          P u t := by
+      intro k
+      by_cases hk : k ∈ (kreq ++ kopt ++ kreq' ++ kopt').map (·.1)
+      · exact hL k hk
+      · rw [hS' k hk, hS k hk]; exact ⟨hr, ht⟩
+    exact ⟨fun k => (key k).1, fun k => (key k).2⟩
+  · rintro ⟨hs, ht⟩
+    obtain ⟨k, hk⟩ := exists_fresh ((kreq ++ kopt ++ kreq' ++ kopt').map (·.1))
+    refine ⟨?_, fun k _ => ⟨hs k, ht k⟩, ?_⟩
+    · have := hs k; rwa [hS' k hk, hS k hk] at this
+    · have := ht k; rwa [hS' k hk, hS k hk] at this
+
+theorem isSub_proc_iff {req opt req' opt' : List Ty} {rest rest' : Option Ty}
+    {kreq kopt kreq' kopt' : List (String × Ty)} {krest krest' : Option Ty} {r r' : Ty} :
+    isSub anc (.proc req opt rest kreq kopt krest r) (.proc req' opt' rest' kreq' kopt' krest' r') = true ↔
       req.length ≤ req'.length ∧
       (∀ i, (slot (req' ++ opt') rest' i).isSome → (slot (req ++ opt) rest i).isSome) ∧
       (∀ i u t, slot (req' ++ opt') rest' i = some u → slot (req ++ opt) rest i = some t →
         isSub anc u t = true) ∧
+      (∀ k, k ∈ kreq.map (·.1) → k ∈ kreq'.map (·.1)) ∧
+      (∀ k, (kslot (kreq' ++ kopt') krest' k).isSome → (kslot (kreq ++ kopt) krest k).isSome) ∧
+      (∀ k u t, kslot (kreq' ++ kopt') krest' k = some u → kslot (kreq ++ kopt) krest k = some t →
+        isSub anc u t = true) ∧
       isSub anc r r' = true := by
-  rw [isSub]
+  rw [isSub.eq_def]
   simp only [Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, List.mem_range,
     Bool.false_eq_true, or_false, false_or, decide_eq_true_eq]
   have hN : (req ++ opt).length ≤ (req ++ opt).length + (req' ++ opt').length := by omega
   have hN' : (req' ++ opt').length ≤ (req ++ opt).length + (req' ++ opt').length := by omega
   constructor
-  · rintro ⟨⟨hl, hall⟩, hr⟩
+  · rintro ⟨⟨⟨⟨⟨hl, hall⟩, hreq⟩, hkw⟩, hkr⟩, hr⟩
     have key : ∀ i, (match hu : slot (req' ++ opt') rest' i, ht : slot (req ++ opt) rest i with
         | none, _ => true
         | some _, none => false
@@ -39,21 +102,47 @@ theorem isSub_proc_iff {req opt req' opt' : List Ty} {rest rest' : Option Ty} {r
       intro i
       have := hall (min i ((req ++ opt).length + (req' ++ opt').length)) (by omega)
       rwa [slot_min hN, slot_min hN'] at this
-    refine ⟨hl, fun i hi => ?_, fun i u t hu ht => ?_, hr⟩
+    have r1 : krest'.isSome → krest.isSome := by
+      intro h; split at hkr <;> simp_all
+    have r3 : ∀ u t, krest' = some u → krest = some t → isSub anc u t = true := by
+      intro u t hu ht; split at hkr <;> simp_all
+    have r2 : ∀ k ∈ (kreq ++ kopt ++ kreq' ++ kopt').map (·.1),
+        ((kslot (kreq' ++ kopt') krest' k).isSome → (kslot (kreq ++ kopt) krest k).isSome) ∧
+        ∀ u t, kslot (kreq' ++ kopt') krest' k = some u → kslot (kreq ++ kopt) krest k = some t →
+          isSub anc u t = true := by
+      intro k hk
+      have := hkw k hk
+      constructor
+      · intro h; split at this <;> simp_all
+      · intro u t hu ht; split at this <;> simp_all
+    obtain ⟨hks, hkt⟩ := (kw_iff (P := fun u t => isSub anc u t = true)).mp ⟨r1, r2, r3⟩
+    refine ⟨hl, fun i hi => ?_, fun i u t hu ht => ?_,
+      fun k hk => by simpa [List.contains_iff_mem] using hreq k hk, hks, hkt, hr⟩
     · have := key i
       split at this <;> simp_all
     · have := key i
       split at this <;> simp_all
-  · rintro ⟨hl, hs, ht, hr⟩
-    refine ⟨⟨hl, fun i _ => ?_⟩, hr⟩
-    split
-    · rfl
-    · rename_i h1 h2; have := hs i; simp_all
-    · rename_i h1 h2; exact ht _ _ _ h1 h2
+  · rintro ⟨hl, hs, ht, hreq, hks, hkt, hr⟩
+    obtain ⟨r1, r2, r3⟩ := (kw_iff (P := fun u t => isSub anc u t = true)).mpr ⟨hks, hkt⟩
+    refine ⟨⟨⟨⟨⟨hl, fun i _ => ?_⟩, fun k hk => ?_⟩, fun k hk => ?_⟩, ?_⟩, hr⟩
+    · split
+      · rfl
+      · rename_i h1 h2; have := hs i; simp_all
+      · rename_i h1 h2; exact ht _ _ _ h1 h2
+    · simpa [List.contains_iff_mem] using hreq k hk
+    · obtain ⟨a1, a2⟩ := r2 k hk
+      split
+      · rfl
+      · rename_i h1 h2; simp_all
+      · rename_i h1 h2; exact a2 _ _ h1 h2
+    · split
+      · rfl
+      · simp_all
+      · simp_all
 
 theorem Alg.isSub_eq_true {a b : Ty} (h : Alg anc a b) : isSub anc a b = true := by
   induction h with
-  | proc hl hs _ _ ih ihr => exact (isSub_proc_iff anc).mpr ⟨hl, hs, ih, ihr⟩
+  | proc hl hs _ hk hks _ _ ih ihk ihr => exact (isSub_proc_iff anc).mpr ⟨hl, hs, ih, hk, hks, ihk, ihr⟩
   | _ => unfold SteepSub.isSub; simp_all
 
 theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
@@ -91,13 +180,16 @@ theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
     | _ => simp at h
   · cases a <;> cases b <;> simp only [Bool.false_eq_true] at h
     case name.name x y => exact .name h
-    case proc.proc req opt rest r req' opt' rest' r' =>
-      obtain ⟨hl, hs, ht, hr⟩ := (isSub_proc_iff anc).mp h0
+    case proc.proc req opt rest kreq kopt krest r req' opt' rest' kreq' kopt' krest' r' =>
+      obtain ⟨hl, hs, ht, hk, hks, hkt, hr⟩ := (isSub_proc_iff anc).mp h0
       simp at hn
-      refine .proc hl hs (fun i u t hu ht' => ?_) (IH _ _ (by omega) hr)
-      have := sizeOf_slot hu
-      have := sizeOf_slot ht'
-      exact IH _ _ (by omega) (ht i u t hu ht')
+      refine .proc hl hs (fun i u t hu ht' => ?_) hk hks (fun k u t hu ht' => ?_) (IH _ _ (by omega) hr)
+      · have := sizeOf_slot hu
+        have := sizeOf_slot ht'
+        exact IH _ _ (by omega) (ht i u t hu ht')
+      · have := sizeOf_kslot hu
+        have := sizeOf_kslot ht'
+        exact IH _ _ (by omega) (hkt k u t hu ht')
 
 theorem Alg.of_isSub {a b : Ty} (h : SteepSub.isSub anc a b = true) : Alg anc a b :=
   Alg.of_isSub_aux anc _ a b (Nat.lt_succ_self _) h
@@ -110,9 +202,15 @@ theorem Alg.refl (hr : ∀ x, anc x x = true) : ∀ t, Alg anc t t
   | .name x => .name (hr x)
   | .union a b => .unionL (.unionR₁ (Alg.refl hr a)) (.unionR₂ (Alg.refl hr b))
   | .inter a b => .interR (.interL₁ (Alg.refl hr a)) (.interL₂ (Alg.refl hr b))
-  | .proc req opt rest r => .proc (Nat.le_refl _) (fun _ h => h) (fun i u t hu ht => by
-      have := sizeOf_slot hu
-      rw [hu] at ht; cases ht; exact Alg.refl hr u) (Alg.refl hr r)
+  | .proc req opt rest kreq kopt krest r => .proc (Nat.le_refl _) (fun _ h => h)
+      (fun i u t hu ht => by
+        have := sizeOf_slot hu
+        rw [hu] at ht; cases ht; exact Alg.refl hr u)
+      (fun _ h => h) (fun _ h => h)
+      (fun k u t hu ht => by
+        have := sizeOf_kslot hu
+        rw [hu] at ht; cases ht; exact Alg.refl hr u)
+      (Alg.refl hr r)
 termination_by t => sizeOf t
 decreasing_by all_goals simp_wf; omega
 
@@ -178,21 +276,26 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
       | interR _ _ ih1 ih2 => exact .interR (ih1 hB) (ih2 hB)
       | name hyz => cases hB; exact .name (ht _ _ _ hxy hyz)
       | _ => cases hB
-    | @proc req' opt' rest' req opt rest r r' hl₁ hs₁ ht₁ hr₁ _ _ =>
-      generalize hB : Ty.proc req' opt' rest' r' = B at h2
+    | @proc req' opt' rest' req opt rest kreq' kopt' krest' kreq kopt krest r r'
+        hl₁ hs₁ ht₁ hk₁ hks₁ hkt₁ hr₁ _ _ _ =>
+      generalize hB : Ty.proc req' opt' rest' kreq' kopt' krest' r' = B at h2
       induction h2 with
       | top => exact .top
       | unionR₁ _ ih' => exact .unionR₁ (ih' hB)
       | unionR₂ _ ih' => exact .unionR₂ (ih' hB)
       | interR _ _ ih1 ih2 => exact .interR (ih1 hB) (ih2 hB)
-      | proc hl₂ hs₂ ht₂ hr₂ =>
+      | proc hl₂ hs₂ ht₂ hk₂ hks₂ hkt₂ hr₂ =>
         cases hB
         simp at hb
         refine .proc (Nat.le_trans hl₁ hl₂) (fun i h => hs₁ i (hs₂ i h)) (fun i u t hu ht => ?_)
+          (fun k h => hk₂ k (hk₁ k h)) (fun k h => hks₁ k (hks₂ k h)) (fun k u t hu ht => ?_)
           (IH _ (by omega) hr₁ hr₂)
-        obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp (hs₂ i (by simp [hu]))
-        have := sizeOf_slot hm
-        exact IH m (by omega) (ht₂ i u m hu hm) (ht₁ i m t hm ht)
+        · obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp (hs₂ i (by simp [hu]))
+          have := sizeOf_slot hm
+          exact IH m (by omega) (ht₂ i u m hu hm) (ht₁ i m t hm ht)
+        · obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp (hks₂ k (by simp [hu]))
+          have := sizeOf_kslot hm
+          exact IH m (by omega) (hkt₂ k u m hu hm) (hkt₁ k m t hm ht)
       | _ => cases hB
 
 theorem Alg.trans (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
@@ -212,7 +315,7 @@ theorem Alg.toSub {a b : Ty} (h : Alg anc a b) : Sub anc a b := by
   | interL₁ _ ih => exact .interL₁ ih
   | interL₂ _ ih => exact .interL₂ ih
   | interR _ _ ih1 ih2 => exact .interR ih1 ih2
-  | proc hl hs _ _ ih ihr => exact .proc hl hs ih ihr
+  | proc hl hs _ hk hks _ _ ih ihk ihr => exact .proc hl hs ih hk hks ihk ihr
 
 theorem Sub.toAlg (hr : ∀ x, anc x x = true)
     (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
@@ -229,7 +332,7 @@ theorem Sub.toAlg (hr : ∀ x, anc x x = true)
   | interL₁ _ ih => exact .interL₁ ih
   | interL₂ _ ih => exact .interL₂ ih
   | interR _ _ ih1 ih2 => exact .interR ih1 ih2
-  | proc hl hs _ _ ih ihr => exact .proc hl hs ih ihr
+  | proc hl hs _ hk hks _ _ ih ihk ihr => exact .proc hl hs ih hk hks ihk ihr
 
 /-! ## Main results -/
 
