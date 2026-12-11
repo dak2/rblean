@@ -1,9 +1,25 @@
 namespace SteepSub
 
-/-- Types: top, bot, nominal, union, intersection, and procs with positional params. -/
+/-- The variance of a class's type param. -/
+inductive Variance where
+  | co | contra | inv
+  deriving Repr, Inhabited
+
+/-- Whether a param of this variance needs the sub arg to be a subtype of the super arg. -/
+def Variance.up : Variance → Bool
+  | .contra => false
+  | _ => true
+
+/-- Whether a param of this variance needs the super arg to be a subtype of the sub arg. -/
+def Variance.down : Variance → Bool
+  | .co => false
+  | _ => true
+
+/-- Types: top, bot, class instances, union, intersection, and procs. -/
 inductive Ty where
   | top | bot
-  | name  : String → Ty
+  /-- `name x args` is `x[args...]`. -/
+  | name  : String → List Ty → Ty
   | union : Ty → Ty → Ty
   | inter : Ty → Ty → Ty
   /-- `proc req opt rest kreq kopt krest blk ret` is
@@ -25,10 +41,13 @@ def kslot (ks : List (String × Ty)) (krest : Option Ty) (k : String) : Option T
   | some p => some p.2
   | none => krest
 
--- `anc x y`: class `x` is `y` or a descendant of `y`.
-variable (anc : String → String → Bool)
+-- `anc x y`: class `x` is `y` or a descendant of `y`. `var x i`: the variance of `x`'s `i`-th param.
+-- Not substituted into superclass args: only classes with no params have generic ancestors here.
+variable (anc : String → String → Bool) (var : String → Nat → Variance)
 
-/-- Declarative subtyping. Params are contravariant, the return is covariant.
+/-- Declarative subtyping. A class instance is a subtype of an ancestor with no args,
+or of the same class with args related by each param's variance.
+Proc params are contravariant, the return is covariant.
 A proc may replace another when it accepts every call the other accepts
 (`req.length ≤ req'.length`, each slot the other can fill exists, and each keyword or block
 it requires the other requires too), and each such slot, keyword or block takes a supertype. -/
@@ -37,7 +56,11 @@ inductive Sub : Ty → Ty → Prop where
   | trans   : Sub a b → Sub b c → Sub a c
   | top     : Sub a .top
   | bot     : Sub .bot b
-  | name    : anc x y = true → Sub (.name x) (.name y)
+  | name    : anc x y = true → Sub (.name x as) (.name y [])
+  | app     : as.length = bs.length →
+              (∀ i a b, as[i]? = some a → bs[i]? = some b → (var x i).up → Sub a b) →
+              (∀ i a b, as[i]? = some a → bs[i]? = some b → (var x i).down → Sub b a) →
+              Sub (.name x as) (.name x bs)
   | unionL  : Sub a₁ b → Sub a₂ b → Sub (.union a₁ a₂) b
   | unionR₁ : Sub a b₁ → Sub a (.union b₁ b₂)
   | unionR₂ : Sub a b₂ → Sub a (.union b₁ b₂)
@@ -62,7 +85,11 @@ inductive Sub : Ty → Ty → Prop where
 inductive Alg : Ty → Ty → Prop where
   | top     : Alg a .top
   | bot     : Alg .bot b
-  | name    : anc x y = true → Alg (.name x) (.name y)
+  | name    : anc x y = true → Alg (.name x as) (.name y [])
+  | app     : as.length = bs.length →
+              (∀ i a b, as[i]? = some a → bs[i]? = some b → (var x i).up → Alg a b) →
+              (∀ i a b, as[i]? = some a → bs[i]? = some b → (var x i).down → Alg b a) →
+              Alg (.name x as) (.name x bs)
   | unionL  : Alg a₁ b → Alg a₂ b → Alg (.union a₁ a₂) b
   | unionR₁ : Alg a b₁ → Alg a (.union b₁ b₂)
   | unionR₂ : Alg a b₂ → Alg a (.union b₁ b₂)
@@ -125,7 +152,17 @@ def isSub (a b : Ty) : Bool :=
    | .inter b₁ b₂ => isSub a b₁ && isSub a b₂
    | _ => false) ||
   (match a, b with
-   | .name x, .name y => anc x y
+   | .name x as, .name y bs =>
+     (bs.isEmpty && anc x y) ||
+     (x == y && as.length == bs.length &&
+      (List.range as.length).all (fun i =>
+        match ha : as[i]?, hb : bs[i]? with
+        | some p, some q =>
+          have := List.sizeOf_lt_of_mem (List.mem_of_getElem? ha)
+          have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hb)
+          (!(var x i).up || isSub p q) && (!(var x i).down || isSub q p)
+        | some _, none => true
+        | none, _ => true))
    | .proc req opt rest kreq kopt krest blk r, .proc req' opt' rest' kreq' kopt' krest' blk' r' =>
      decide (req.length ≤ req'.length) &&
      (List.range ((req ++ opt).length + (req' ++ opt').length + 1)).all (fun i =>

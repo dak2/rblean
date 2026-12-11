@@ -2,7 +2,7 @@
 
 Compares Steep's subtyping with `SteepSub.isSub`, a checker proven in Lean, on random RBS proc types.
 
-`lean/` (SteepSub) models top, bot, nominal, union, intersection, and procs with required, optional, and rest params, positional and keyword, and an optional or required block. Params are contravariant, the return is covariant.
+`lean/` (SteepSub) models top, bot, class instances with type args, union, intersection, and procs with required, optional, and rest params, positional and keyword, and an optional or required block. Type args follow each param's variance (`out`, `in`, or invariant), and proc params are contravariant, the return covariant.
 
 - `Sub`: declarative rules, including `refl` and `trans`.
 - `isSub`: trans-free checker. `isSub_iff_Sub`, `isSub_refl`, `isSub_trans` are proven without `sorry`.
@@ -25,5 +25,7 @@ With Steep 2.1.0, every mismatch is a pair Steep accepts and SteepSub rejects:
 
 C and D come from [`match_params`](https://github.com/soutaro/steep/blob/v2.1.0/lib/steep/subtyping/check.rb#L1085-L1087), which compares `**rest` only when both procs have one.
 E comes from [`expand_block_given`](https://github.com/soutaro/steep/blob/v2.1.0/lib/steep/subtyping/check.rb#L905-L906), which accepts an optional sub block without comparing the block types.
+
+Steep agrees on type args: `Box[out T]`, `Sink[in T]`, `Cell[T]` and `Map[K, out V]` cause no mismatch.
 
 Mismatches grouped as nested are one of these inside a param, keyword, block or return type.
