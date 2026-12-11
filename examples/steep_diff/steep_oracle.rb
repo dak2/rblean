@@ -3,8 +3,12 @@
 require "steep"
 
 class SteepOracle
-  def initialize
-    env = RBS::Environment.from_loader(RBS::EnvironmentLoader.new).resolve_type_names
+  def initialize(sig)
+    env = RBS::Environment.from_loader(RBS::EnvironmentLoader.new)
+    buffer = RBS::Buffer.new(name: "classes.rbs", content: sig)
+    _, directives, decls = RBS::Parser.parse_signature(buffer)
+    env.add_source(RBS::Source::RBS.new(buffer, directives, decls))
+    env = env.resolve_type_names
     @factory = Steep::AST::Types::Factory.new(builder: RBS::DefinitionBuilder.new(env:))
     @check = Steep::Subtyping::Check.new(builder: Steep::Interface::Builder.new(@factory, implicitly_returns_nil: true))
     @object = Steep::AST::Builtin::Object.instance_type
