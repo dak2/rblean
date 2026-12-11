@@ -53,6 +53,8 @@ RbLean.start do |lean|
 end
 ```
 
+If Lean itself dies, the call running at that moment raises `RbLean::ServerCrashed`, and the next call starts a new Lean. Documents and bound functions keep working.
+
 ### Find sorry and axioms
 
 `declaration_axioms` lists the axioms each declaration in the source depends on. A proof that uses `sorry` depends on `sorryAx`.
@@ -186,7 +188,7 @@ Options:
 
 ## Design
 
-See [docs/design.md](docs/design.md) for the principles and non-goals.
+See [docs/design.md](docs/design.md) for the principles, non-goals and how RbLean talks to Lean.
 
 ## Development
 
