@@ -1,0 +1,21 @@
+# Steep differential test
+
+Compares Steep's subtyping with `SteepSub.isSub`, a checker proven in Lean, on random RBS proc types.
+
+`lean/` (SteepSub) models top, bot, nominal, union, intersection, and procs with required, optional, and rest params. Params are contravariant, the return is covariant.
+
+- `Sub`: declarative rules, including `refl` and `trans`.
+- `isSub`: trans-free checker. `isSub_iff_Sub`, `isSub_refl`, `isSub_trans` are proven without `sorry`.
+- `judge`: runs `isSub` on many pairs in one call.
+
+`diff.rb` generates pairs, asks Steep (`Steep::Subtyping::Check`, in `steep_oracle.rb`) and Lean (`RbLean.bind` on `SteepSub.judge`), and groups the mismatches.
+
+```
+(cd examples/steep_diff/lean && lake build)
+bundle exec ruby -Ilib examples/steep_diff/diff.rb [seed] [count]
+```
+
+With Steep 2.1.0, every mismatch is a pair Steep accepts and SteepSub rejects:
+
+- A: the sub proc requires more positional args than the super proc allows, e.g. `^(Integer) -> top <: ^(?Integer) -> top`.
+- B: both have a rest param, and super params past the sub's list are not checked against the sub's rest, e.g. `^(*bot) -> top <: ^(Integer, *bot) -> top`.

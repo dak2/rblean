@@ -1,0 +1,22 @@
+# frozen_string_literal: true
+
+require "steep"
+
+class SteepOracle
+  def initialize
+    env = RBS::Environment.from_loader(RBS::EnvironmentLoader.new).resolve_type_names
+    @factory = Steep::AST::Types::Factory.new(builder: RBS::DefinitionBuilder.new(env:))
+    @check = Steep::Subtyping::Check.new(builder: Steep::Interface::Builder.new(@factory, implicitly_returns_nil: true))
+    @object = Steep::AST::Builtin::Object.instance_type
+  end
+
+  def sub?(a, b)
+    relation = Steep::Subtyping::Relation.new(sub_type: type(a), super_type: type(b))
+    @check.check(relation, self_type: @object, instance_type: @object, class_type: @object,
+                           constraints: Steep::Subtyping::Constraints.empty).success?
+  end
+
+  private
+
+  def type(rbs) = @factory.type(RBS::Parser.parse_type(rbs))
+end
