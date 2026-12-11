@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/dak2/rblean/compare/v0.6.0...v0.7.0) (2026-12-11)
+
+
+### Features
+
+* start a new lean on the call after lean --server dies ([#86](https://github.com/dak2/rblean/issues/86)) ([8bd40fc](https://github.com/dak2/rblean/commit/8bd40fcb48e89cc1b64336a0bd911b9dd2225065))
+
+
+### Bug Fixes
+
+* name the implicit argument a bound function's type depends on ([#85](https://github.com/dak2/rblean/issues/85)) ([aa972b7](https://github.com/dak2/rblean/commit/aa972b73b4321fde551054f547438e9bfc13bd4b))
+* reject functions with an implicit argument Lean cannot infer at bind ([#82](https://github.com/dak2/rblean/issues/82)) ([9f5bad5](https://github.com/dak2/rblean/commit/9f5bad50b4e990d912c7fe2e081608c124a54191))
+
 ## [0.6.0](https://github.com/dak2/rblean/compare/v0.5.0...v0.6.0) (2026-12-09)
 
 
