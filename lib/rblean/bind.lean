@@ -51,7 +51,7 @@ def signature (e : Expr) : StateRefT (Array Name) MetaM (List (String × Json)) 
     -- Not the binders as written: `def g : F` with `abbrev F := {n : Nat} → Fin n → Nat` hides them.
     let names ← forallBoundedTelescope (← inferType fn) args.size fun xs _ =>
       (xs.zip args).filterMapM fun (x, a) => do
-        unless a.isMVar && type.containsMVar a.mvarId! do return none
+        unless a.isMVar && a.occurs type do return none
         return some (← x.fvarId!.getUserName).eraseMacroScopes
     let noun := if names.size == 1 then "argument" else "arguments"
     throwError "{fn.constName}'s type depends on its implicit {noun} {", ".intercalate (names.toList.map toString)}"
