@@ -301,7 +301,7 @@ module RbLean
       start = message.span.start
       stop = message.span.stop
       # Not any sorry warning: Lean puts an example's on its `example` keyword, a named declaration's on its name.
-      message.text.start_with?("declaration uses `") && start.line == stop.line &&
+      message.text.start_with?("declaration uses ") && start.line == stop.line &&
         source.lines[start.line - 1][start.column...stop.column] == "example"
     end
 
