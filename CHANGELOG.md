@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/dak2/rblean/compare/v0.7.1...v0.7.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* eval Float and spot sorry in examples on older Lean ([#94](https://github.com/dak2/rblean/issues/94)) ([a38c19c](https://github.com/dak2/rblean/commit/a38c19cd680d5e2e0bec45ddeb4192b032394cf9))
+
 ## [0.7.1](https://github.com/dak2/rblean/compare/v0.7.0...v0.7.1) (2026-12-11)
 
 
