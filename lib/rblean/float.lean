@@ -15,8 +15,11 @@ def exact (x : Float) : JsonNumber :=
   let n := trim n
   if b >>> 63 = 1 then -n else n
 
+-- Not Lean.Float.toJson for NaN and Infinity: Lean 4.25 has it at the root namespace.
 instance : ToJson Float where
-  toJson x := if x.isNaN || x.isInf then Lean.Float.toJson x else .num (exact x)
+  toJson x := match JsonNumber.fromFloat? x with
+    | .inl s => .str s
+    | .inr _ => .num (exact x)
 
 -- Not Json.compress: it prints a whole number such as 1.0 as `1`, which Ruby reads as an Integer.
 partial def render : Json → String
