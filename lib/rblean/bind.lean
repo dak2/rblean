@@ -26,7 +26,7 @@ def describe (n : Name) : StateRefT (Array Name) MetaM Json := do
       withLocalDeclD `s (mkAppN (mkConst n (ind.levelParams.map mkLevelParam)) params) fun s => do
         let fields ← (getStructureFieldsFlattened env n (includeSubobjectFields := false)).mapM fun f => do
           return Json.mkObj [("name", f.getString!), ("type", ← tree params (← inferType (← mkProjection s f)))]
-        return Json.mkObj [("fields", Json.arr fields)]
+        return Json.mkObj [("ctor", toString (getStructureCtor env n).name.eraseMacroScopes), ("fields", Json.arr fields)]
     else
       let ctors ← ind.ctors.toArray.mapM fun c => do
         forallTelescopeReducing (← instantiateForall (← getConstInfoCtor c).type params) fun xs _ => do
