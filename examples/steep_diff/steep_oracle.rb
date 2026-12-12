@@ -18,6 +18,9 @@ class SteepOracle
     relation = Steep::Subtyping::Relation.new(sub_type: type(a), super_type: type(b))
     @check.check(relation, self_type: @object, instance_type: @object, class_type: @object,
                            constraints: Steep::Subtyping::Constraints.empty).success?
+  # Not a crash of the whole run: Steep raises on some type param constraints, and that is a finding too.
+  rescue Steep::Subtyping::Constraints::UnsatisfiedInvariantError
+    :raised
   end
 
   private
