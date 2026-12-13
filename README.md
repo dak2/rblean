@@ -174,7 +174,7 @@ Calling a bound function raises `TermError` when Lean rejects a value, `SourceEr
 
 ### Test Ruby code against a Lean property
 
-`counterexample` runs the block on values generated from a Lean property's argument types and asks Lean whether each result satisfies it. The property is a function returning `Bool` whose last argument is the block's result. It returns the first failing inputs and result, or `nil`. This tests the Ruby code on many values; it does not prove it.
+`counterexample` runs the block on values generated from a Lean property's argument types and asks Lean whether each result satisfies it. The property is a function returning `Bool` whose last argument is the block's result. It returns failing inputs, shrunk while they still fail (for up to 50 rounds, and not past a value the block raises on), and the block's result, or `nil`. This tests the Ruby code on many values; it does not prove it.
 
 ```ruby
 source = <<~LEAN
@@ -182,7 +182,7 @@ source = <<~LEAN
 LEAN
 RbLean.start do |lean|
   lean.counterexample("doubles", source) { |n| n * 2 }  # => nil
-  lean.counterexample("doubles", source) { |n| n + 2 }  # => a failing case, such as [[0], 2]
+  lean.counterexample("doubles", source) { |n| n + 2 }  # => [[0], 2]
 end
 ```
 
