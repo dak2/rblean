@@ -145,6 +145,8 @@ RbLean.start do |lean|
 end
 ```
 
+A class not assigned to a constant prints with its Lean constructor name, such as `#<data Ty.name _1="𝕜">`.
+
 Values map like this:
 
 | Lean | Ruby |

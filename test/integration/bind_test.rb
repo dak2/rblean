@@ -66,6 +66,16 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_values_print_with_lean_names
+    RbLean.start(timeout: 60) do |l|
+      ty = l.bind("𝕜.Ty", TYPES)
+      kind = l.bind("𝕜.Kind", TYPES)
+      assert_equal '#<data 𝕜.Ty.name n="a", k=#<data 𝕜.Kind.cls>>', ty::Name.new(n: "a", k: kind::Cls.new).inspect
+      named = l.bind("𝕜.Named", TYPES)
+      assert_equal "#<data 𝕜.Named.mk id=1, label=nil, kind=#<data 𝕜.Kind.mod>>", named.new(id: 1, label: nil, kind: kind::Mod.new).inspect
+    end
+  end
+
   def test_returned_value_alone_survives_gc
     RbLean.start(timeout: 60) do |l|
       # Not bound on this thread: a stale reference on its stack would keep the bindings alive.

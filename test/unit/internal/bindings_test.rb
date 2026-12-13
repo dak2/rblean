@@ -17,9 +17,9 @@ class BindingsTest < Minitest::Test
       { "name" => "tag", "fields" => [{ "name" => nil, "type" => { "const" => "Nat", "args" => [] } }] }
     ] },
     "𝕜.Kind" => { "ctors" => [{ "name" => "cls", "fields" => [] }, { "name" => "mod", "fields" => [] }] },
-    "𝕜.Named" => { "fields" => [{ "name" => "id", "type" => { "const" => "Nat", "args" => [] } },
-                                { "name" => "label?", "type" => { "const" => "Option",
-                                                                  "args" => [{ "const" => "String", "args" => [] }] } }] }
+    "𝕜.Named" => { "ctor" => "𝕜.Named.mk", "fields" => [{ "name" => "id", "type" => { "const" => "Nat", "args" => [] } },
+                                                        { "name" => "label?", "type" => { "const" => "Option",
+                                                                                          "args" => [{ "const" => "String", "args" => [] }] } }] }
   }.freeze
 
   def setup

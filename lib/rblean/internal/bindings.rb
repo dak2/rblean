@@ -24,7 +24,7 @@ module RbLean
         # Not in any order: a type's instance needs those of the types in its fields first.
         order(types.reject { |name, _| @types.key?(name) }).each do |name|
           shapes = {}
-          klass = build(types[name], shapes)
+          klass = build(name, types[name], shapes)
           # Not on the module alone: a value returned by a lambda holds only its constructor's class.
           shapes.each_key { |c| c.instance_variable_set(:@bindings, self) }
           # Not one deriving for all: a type Lean cannot derive is left out alone, and its JSON passes as is.
@@ -77,10 +77,12 @@ module RbLean
 
       private
 
-      def build(desc, shapes)
+      def build(name, desc, shapes)
         if desc.key?("fields")
           keys = desc["fields"].map { |f| key(f["name"]) }
           klass = Data.define(*keys.map(&:to_sym))
+          # Not left anonymous: a value would print as `#<data >`, hiding which Lean constructor made it.
+          klass.set_temporary_name(desc["ctor"])
           shapes[klass] = [nil, keys, desc["fields"].map { |f| f["type"] }]
           return klass
         end
@@ -91,6 +93,7 @@ module RbLean
           # Not Lean's binder names when one is missing: the derived ToJson then writes the fields as an array.
           keys = names.all? ? names : (1..names.size).map { |i| "_#{i}" }
           klass = keys.empty? ? Data.define : Data.define(*keys.map(&:to_sym))
+          klass.set_temporary_name("#{name}.#{ctor["name"]}")
           mod.const_set(constant(ctor["name"]), klass)
           shapes[klass] = [ctor["name"], names.all? ? keys : nil, ctor["fields"].map { |f| f["type"] }]
         end
