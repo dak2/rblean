@@ -112,22 +112,7 @@ module RbLean
     end
 
     def bind(name, source, timeout: nil)
-      action = "show Lean.Elab.Command.CommandElabM Unit from Lean.Elab.Command.liftTermElabM do " \
-               "IO.println (← RbLeanBind.run (String.toName #{lean_string(name.to_s)})).compress"
-      # Not @lock: elaborating takes it to replace a timed-out scratch document.
-      bindings, info = @bind_lock.synchronize do
-        # Not source.to_s as the key: WeakMap compares keys by identity, and -source gives one string per text.
-        key = -source.to_s
-        bindings = @bindings[key] ||= Internal::Bindings.new(key)
-        info = JSON.parse(timed("bind") { evaluate(source, action, timeout:, commands: "#{bindings.derived}\n#{BIND}") })
-        # Not kept when Lean rejects a deriving: every later bind on this source would fail on it.
-        failures = bindings.define(info["types"]) do |derived|
-          timed("bind") { evaluate(source, "IO.println 0", timeout:, commands: derived) }
-        end
-        raise failures[info["type"]] if failures.key?(info["type"])
-
-        [bindings, info]
-      end
+      bindings, info = describe(name, source, "bind", timeout)
       return bindings[info["type"]] if info["type"]
 
       arity = info["params"].size
@@ -145,6 +130,31 @@ module RbLean
         end
         bindings.decode(JSON.parse(json, max_nesting: MAX_NESTING), info["result"])
       end
+    end
+
+    def counterexample(name, source, count: 100, random: Random.new, timeout: nil)
+      bindings, info = describe(name, source, "counterexample", timeout)
+      *inputs, output = info["params"]
+      raise TermError, "#{name} is not a function that returns Bool" unless output && info["result"]["const"] == "Bool"
+
+      rows = generate(source, bindings, inputs, Internal::Generator.new(info["types"], random), count, timeout)
+      # Not the values the block got: it may change them in place, and Lean must judge the ones it was given.
+      snapshot = JSON.generate(rows, max_nesting: MAX_NESTING)
+      results = rows.map { |row| yield(*decode_row(bindings, row, inputs)) }
+      rows = JSON.parse(snapshot, max_nesting: MAX_NESTING)
+      # Not one call per case: each call elaborates the whole source again.
+      tuple = info["params"].reverse.reduce { |acc, t| { "const" => "Prod", "args" => [t, acc] } }
+      # Not the flat `[*args, r]`: a property with no inputs has a bare result, not a pair.
+      pairs = rows.zip(results).map { |row, r| [*row, bindings.encode(r, output)].reverse.reduce { |acc, v| [v, acc] } }
+      vars = (0...info["params"].size).map { |i| "x#{i}" }
+      parsed = "(← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(pairs, max_nesting: MAX_NESTING))} >>= " \
+               "Lean.fromJson? : Except String (List #{Internal::Generator.type(tuple)})))"
+      json = timed("counterexample") do
+        evaluate(source, "do IO.println (Lean.toJson (#{parsed}.map fun (#{vars.join(", ")}) => #{name} #{vars.join(" ")})).compress",
+                 timeout:, commands: bindings.derived)
+      end
+      i = JSON.parse(json).index(false)
+      i && [decode_row(bindings, rows[i], inputs), results[i]]
     end
 
     def document(name)
@@ -187,6 +197,42 @@ module RbLean
     def declaration_axioms_in(target, source, timeout)
       timed("declaration_axioms") { find_declaration_axioms(target, source, timeout) }
     end
+
+    def describe(name, source, method_name, timeout)
+      action = "show Lean.Elab.Command.CommandElabM Unit from Lean.Elab.Command.liftTermElabM do " \
+               "IO.println (← RbLeanBind.run (String.toName #{lean_string(name.to_s)})).compress"
+      # Not @lock: elaborating takes it to replace a timed-out scratch document.
+      @bind_lock.synchronize do
+        # Not source.to_s as the key: WeakMap compares keys by identity, and -source gives one string per text.
+        key = -source.to_s
+        bindings = @bindings[key] ||= Internal::Bindings.new(key)
+        info = JSON.parse(timed(method_name) { evaluate(source, action, timeout:, commands: "#{bindings.derived}\n#{BIND}") })
+        # Not kept when Lean rejects a deriving: every later bind on this source would fail on it.
+        failures = bindings.define(info["types"]) do |derived|
+          timed(method_name) { evaluate(source, "IO.println 0", timeout:, commands: derived) }
+        end
+        raise failures[info["type"]] if failures.key?(info["type"])
+
+        [bindings, info]
+      end
+    end
+
+    # Not values built in Ruby: a type with its own FromJson has a JSON that only Lean can make.
+    def generate(source, bindings, types, generator, count, timeout)
+      # Not asked of Lean: `[[]]` leaves the element type unknown, and with no inputs one case is all there is.
+      return [[]] if types.empty?
+
+      terms = Array.new(count) { |i| types.map { |t| generator.term(t, 1 + (i * 5 / count)) } }
+      terms.each_slice(100).flat_map do |chunk|
+        list = chunk.map { |ts| "[#{ts.zip(types).map { |x, t| "Lean.toJson (#{x} : #{Internal::Generator.type(t)})" }.join(", ")}]" }
+        json = timed("counterexample") do
+          evaluate(source, "IO.println (RbLeanFloat.render (Lean.toJson [#{list.join(", ")}]))", timeout:, commands: bindings.derived)
+        end
+        JSON.parse(json, max_nesting: MAX_NESTING)
+      end
+    end
+
+    def decode_row(bindings, row, types) = row.zip(types).map { |j, t| bindings.decode(j, t) }
 
     # Not left to elaborate: its TimeoutError names elaborate, which the caller never called.
     def timed(method_name)

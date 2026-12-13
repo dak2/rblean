@@ -26,6 +26,24 @@ def field (params : Array Expr) (n owner : Name) (name : Option String) (type : 
     throwError "{what}, which Lean cannot derive ToJson and FromJson for: give {n} its own"
   return Json.mkObj [("name", toJson name), ("type", ← tree params type)]
 
+def describeShape (env : Environment) (n : Name) (ind : InductiveVal) (params : Array Expr) :
+    StateRefT (Array Name) MetaM Json := do
+  if isStructure env n then
+    -- Not the constructor's fields: the derived ToJson flattens parent structures like this.
+    withLocalDeclD `s (mkAppN (mkConst n (ind.levelParams.map mkLevelParam)) params) fun s => do
+      let fields ← (getStructureFieldsFlattened env n (includeSubobjectFields := false)).mapM fun f => do
+        field params n n f.getString! (← inferType (← mkProjection s f))
+      return Json.mkObj [("ctor", toString (getStructureCtor env n).name.eraseMacroScopes), ("fields", Json.arr fields)]
+  else
+    let ctors ← ind.ctors.toArray.mapM fun c => do
+      forallTelescopeReducing (← instantiateForall (← getConstInfoCtor c).type params) fun xs _ => do
+        let fields ← xs.mapM fun x => do
+          let d ← x.fvarId!.getDecl
+          field params n c.eraseMacroScopes (if d.userName.hasMacroScopes then none else d.userName.getString!) d.type
+        return Json.mkObj [("name", c.eraseMacroScopes.getString!), ("ctor", toString c.eraseMacroScopes),
+          ("fields", Json.arr fields)]
+    return Json.mkObj [("ctors", Json.arr ctors)]
+
 def describe (n : Name) : StateRefT (Array Name) MetaM Json := do
   let env ← getEnv
   let ind ← getConstInfoInduct n
@@ -33,22 +51,11 @@ def describe (n : Name) : StateRefT (Array Name) MetaM Json := do
   forallBoundedTelescope ind.type ind.numParams fun params _ => do
     let t := mkAppN (mkConst n (ind.levelParams.map mkLevelParam)) params
     -- Not derived over the user's own instances: those decide the JSON, such as a Hash for a map.
-    if (← synthInstance? (← mkAppM ``ToJson #[t])).isSome && (← synthInstance? (← mkAppM ``FromJson #[t])).isSome then
-      return Json.mkObj [("json", true)]
-    if isStructure env n then
-      -- Not the constructor's fields: the derived ToJson flattens parent structures like this.
-      withLocalDeclD `s (mkAppN (mkConst n (ind.levelParams.map mkLevelParam)) params) fun s => do
-        let fields ← (getStructureFieldsFlattened env n (includeSubobjectFields := false)).mapM fun f => do
-          field params n n f.getString! (← inferType (← mkProjection s f))
-        return Json.mkObj [("ctor", toString (getStructureCtor env n).name.eraseMacroScopes), ("fields", Json.arr fields)]
-    else
-      let ctors ← ind.ctors.toArray.mapM fun c => do
-        forallTelescopeReducing (← instantiateForall (← getConstInfoCtor c).type params) fun xs _ => do
-          let fields ← xs.mapM fun x => do
-            let d ← x.fvarId!.getDecl
-            field params n c.eraseMacroScopes (if d.userName.hasMacroScopes then none else d.userName.getString!) d.type
-          return Json.mkObj [("name", c.eraseMacroScopes.getString!), ("fields", Json.arr fields)]
-      return Json.mkObj [("ctors", Json.arr ctors)]
+    let own := (← synthInstance? (← mkAppM ``ToJson #[t])).isSome && (← synthInstance? (← mkAppM ``FromJson #[t])).isSome
+    -- Not fatal with its own JSON: bind needs only that, and the shape only lets counterexample generate values.
+    let desc ← if own then (try describeShape env n ind params catch _ => pure (Json.mkObj []))
+      else describeShape env n ind params
+    return desc.setObjVal! "json" own
 
 def signature (e : Expr) : StateRefT (Array Name) MetaM (List (String × Json)) := do
   if let .const n _ := e then

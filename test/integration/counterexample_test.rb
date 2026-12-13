@@ -1,0 +1,102 @@
+# frozen_string_literal: true
+
+require_relative "../test_helper"
+
+class CounterexampleIntegrationTest < Minitest::Test
+  include RbLeanTestHelper
+
+  def setup
+    skip "lean not found" unless lean_available?
+  end
+
+  def teardown
+    assert_no_leftover_processes if lean_available?
+  end
+
+  SOURCE = <<~LEAN
+    inductive Tree where
+      | leaf
+      | node (left : Tree) (value : Int) (right : Tree)
+    def Tree.size : Tree → Nat
+      | .leaf => 0
+      | .node l _ r => l.size + 1 + r.size
+    def Tree.sizeIs (t : Tree) (n : Nat) : Bool := t.size == n
+    structure 𝕜 where
+      keys : List (String × Float)
+    instance : Lean.ToJson 𝕜 := ⟨fun k => Lean.Json.mkObj (k.keys.map fun (s, f) => (s, Lean.toJson f))⟩
+    instance : Lean.FromJson 𝕜 :=
+      ⟨fun j => do return ⟨← (← j.getObj?).toList.mapM fun (s, v) => return (s, ← Lean.fromJson? v)⟩⟩
+    def 𝕜.sizeIs (k : 𝕜) (n : Nat) : Bool := k.keys.length == n
+    def notBool (n : Nat) : Nat := n
+    def isOne (n : Nat) : Bool := n == 1
+    def lengthIs (xs : List Nat) (n : Nat) : Bool := xs.length == n
+    structure Point where
+      x : Nat
+    structure Point3 extends Point where
+      z : Nat
+    def Point3.sumIs (p : Point3) (n : Nat) : Bool := p.x + p.z == n
+    structure 𝓝 where
+      n : Nat
+      ok : n % 2 = 0
+    instance : Lean.ToJson 𝓝 := ⟨fun x => Lean.toJson x.n⟩
+    instance : Lean.FromJson 𝓝 :=
+      ⟨fun j => do let n ← Lean.fromJson? j; if h : n % 2 = 0 then return ⟨n, h⟩ else throw "odd"⟩
+    def 𝓝.halfIs (x : 𝓝) (n : Nat) : Bool := x.n / 2 == n
+  LEAN
+
+  def test_bound_type
+    RbLean.start(timeout: 60) do |l|
+      size = ->(t) { t.respond_to?(:left) ? size.(t.left) + 1 + size.(t.right) : 0 }
+      assert_nil l.counterexample("Tree.sizeIs", SOURCE) { |t| size.(t) }
+      (tree,), result = l.counterexample("Tree.sizeIs", SOURCE, random: Random.new(1)) { |t| [size.(t), 1].min }
+      assert_operator size.(tree), :>, 1
+      assert_equal 1, result
+    end
+  end
+
+  def test_type_with_its_own_json
+    RbLean.start(timeout: 60) do |l|
+      assert_nil l.counterexample("𝕜.sizeIs", SOURCE, &:size)
+      (hash,), result = l.counterexample("𝕜.sizeIs", SOURCE, random: Random.new(1)) { |k| k.keys.uniq(&:size).size }
+      assert_instance_of Hash, hash
+      refute_equal hash.size, result
+    end
+  end
+
+  def test_type_with_its_own_json_and_a_proof_field
+    RbLean.start(timeout: 60) do |l|
+      assert_equal "𝓝 has its own ToJson and FromJson, so its values pass as JSON",
+                   assert_raises(RbLean::TermError) { l.bind("𝓝", SOURCE) }.message
+      error = assert_raises(RbLean::TermError) { l.counterexample("𝓝.halfIs", SOURCE) { |n| n / 2 } }
+      assert_equal "no values of 𝓝 can be generated", error.message
+    end
+  end
+
+  def test_property_without_inputs
+    RbLean.start(timeout: 60) do |l|
+      assert_nil l.counterexample("isOne", SOURCE) { 1 }
+      assert_equal [[], 2], l.counterexample("isOne", SOURCE) { 2 }
+    end
+  end
+
+  def test_block_that_changes_its_inputs
+    RbLean.start(timeout: 60) do |l|
+      (xs,), result = l.counterexample("lengthIs", SOURCE) { |ys| ys.clear.size }
+      refute_empty xs
+      assert_equal 0, result
+    end
+  end
+
+  def test_structure_with_a_parent
+    RbLean.start(timeout: 60) do |l|
+      assert_nil l.counterexample("Point3.sumIs", SOURCE) { |p| p.x + p.z }
+    end
+  end
+
+  def test_not_a_property
+    RbLean.start(timeout: 60) do |l|
+      error = assert_raises(RbLean::TermError) { l.counterexample("notBool", SOURCE) { |n| n } }
+      assert_equal "notBool is not a function that returns Bool", error.message
+    end
+  end
+end
