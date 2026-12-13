@@ -48,6 +48,14 @@ class BindingsTest < Minitest::Test
     assert_equal({ "id" => 1 }, bindings.decode({ "id" => 1 }, t("𝕜.Named")))
   end
 
+  def test_define_leaves_a_type_with_its_own_json_to_it
+    bindings = RbLean::Internal::Bindings.new("")
+    failures = bindings.define({ "𝓝" => { "json" => true } }) { |_| flunk }
+    assert_instance_of RbLean::TermError, failures["𝓝"]
+    assert_equal({ "𝕜" => 1 }, bindings.encode({ "𝕜" => 1 }, t("𝓝")))
+    assert_equal({ "𝕜" => 1 }, bindings.decode({ "𝕜" => 1 }, t("𝓝")))
+  end
+
   def test_define_leaves_out_a_constructor_ruby_cannot_name
     bindings = RbLean::Internal::Bindings.new("")
     failures = bindings.define({ "𝓝" => { "ctors" => [{ "name" => "𝕜", "fields" => [] }] } }) { |_| flunk }

@@ -20,9 +20,10 @@ module RbLean
       def [](name) = @classes.fetch(name)
 
       def define(types)
-        failures = {}
+        own, types = types.reject { |name, _| @types.key?(name) }.partition { |_, desc| desc["json"] }.map(&:to_h)
+        failures = own.to_h { |name, _| [name, TermError.new("#{name} has its own ToJson and FromJson, so its values pass as JSON")] }
         # Not in any order: a type's instance needs those of the types in its fields first.
-        order(types.reject { |name, _| @types.key?(name) }).each do |name|
+        order(types).each do |name|
           shapes = {}
           klass = build(name, types[name], shapes)
           # Not on the module alone: a value returned by a lambda holds only its constructor's class.
