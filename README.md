@@ -123,7 +123,7 @@ It raises `TermError` when the term fails, and `SourceError` when an error in th
 
 ### Call Lean functions from Ruby
 
-`bind` turns a Lean function into a lambda, and an inductive or structure into a module with one `Data` class per constructor. Values go in through `Lean.FromJson` and come back through `Lean.ToJson`; RbLean derives both.
+`bind` turns a Lean function into a lambda, and an inductive or structure into a module with one `Data` class per constructor. Values go in through `Lean.FromJson` and come back through `Lean.ToJson`; RbLean derives both unless the type already has them.
 
 ```ruby
 RbLean.start do |lean|
@@ -158,13 +158,14 @@ Values map like this:
 | `List α`, `Array α` | `Array` |
 | `Option α` | the value, or `nil` for `none` |
 | `α × β × γ` | `[a, b, c]` |
-| a bound inductive or structure | its `Data` class |
+| an inductive or structure without its own `ToJson` and `FromJson` | its `Data` class |
 | any other type with `ToJson` and `FromJson` | its JSON, such as a `Hash` |
 
 `bind` raises `TermError` for:
 
 - a Lean core type, such as `Nat`
 - a type with indices, such as `Vec α n`
+- a type with its own `ToJson` and `FromJson`: pass its JSON instead
 - a polymorphic function, or one with an implicit argument or instance Lean cannot find
 - a type without `ToJson` or `FromJson`, such as `Char`, when the function is called
 

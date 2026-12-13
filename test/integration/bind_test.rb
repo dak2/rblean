@@ -108,9 +108,25 @@ class BindIntegrationTest < Minitest::Test
     RbLean.start(timeout: 60) do |l|
       tags = l.bind("tags", source)
       node = l.bind("Node", source)
-      kind = l.bind("Kind", source)
       tag = l.bind("Tag", source)
-      assert_equal [tag.new(end: 1)], tags.(node.new(kind: kind::End.new, tag: tag.new(end: 1)))
+      assert_equal [tag.new(end: 1)], tags.(node.new(kind: "end", tag: tag.new(end: 1)))
+      error = assert_raises(RbLean::TermError) { l.bind("Kind", source) }
+      assert_equal "Kind has its own ToJson and FromJson, so its values pass as JSON", error.message
+    end
+  end
+
+  def test_type_whose_json_is_a_hash
+    source = <<~LEAN
+      open Lean in
+      structure Settings where
+        entries : List (String × Nat)
+      instance : Lean.ToJson Settings := ⟨fun s => Lean.Json.mkObj (s.entries.map fun (k, v) => (k, Lean.toJson v))⟩
+      instance : Lean.FromJson Settings :=
+        ⟨fun j => do return ⟨← (← j.getObj?).toList.mapM fun (k, v) => return (k, ← Lean.fromJson? v)⟩⟩
+      def Settings.merge (a b : Settings) : Settings := ⟨b.entries ++ a.entries.filter (fun (k, _) => !b.entries.any (·.1 == k))⟩
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal({ "𝕜" => 1, "𝓝" => 3 }, l.bind("Settings.merge", source).({ "𝕜" => 1, "𝓝" => 2 }, { "𝓝" => 3 }))
     end
   end
 

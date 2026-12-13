@@ -21,6 +21,10 @@ def describe (n : Name) : StateRefT (Array Name) MetaM Json := do
   let ind ← getConstInfoInduct n
   unless ind.numIndices == 0 do throwError "{n} has indices"
   forallBoundedTelescope ind.type ind.numParams fun params _ => do
+    let t := mkAppN (mkConst n (ind.levelParams.map mkLevelParam)) params
+    -- Not derived over the user's own instances: those decide the JSON, such as a Hash for a map.
+    if (← synthInstance? (← mkAppM ``ToJson #[t])).isSome && (← synthInstance? (← mkAppM ``FromJson #[t])).isSome then
+      return Json.mkObj [("json", true)]
     if isStructure env n then
       -- Not the constructor's fields: the derived ToJson flattens parent structures like this.
       withLocalDeclD `s (mkAppN (mkConst n (ind.levelParams.map mkLevelParam)) params) fun s => do
