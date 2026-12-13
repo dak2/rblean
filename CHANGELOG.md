@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/dak2/rblean/compare/v0.7.2...v0.8.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* a type that derives ToJson and FromJson itself passes as JSON, not as a Data class.
+
+### Features
+
+* pass types with their own ToJson and FromJson as their JSON ([#98](https://github.com/dak2/rblean/issues/98)) ([ccfa78d](https://github.com/dak2/rblean/commit/ccfa78dc9b1186abbd457d2f6f07147ddc860b37))
+* print bound values with their Lean constructor names ([#96](https://github.com/dak2/rblean/issues/96)) ([30b9a28](https://github.com/dak2/rblean/commit/30b9a28c546d8f871e8f5a40cafe0fb214129101))
+
 ## [0.7.2](https://github.com/dak2/rblean/compare/v0.7.1...v0.7.2) (2026-12-12)
 
 
