@@ -231,6 +231,23 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_type_with_a_proof_field
+    source = <<~LEAN
+      structure 𝕜 where
+        lo : Nat
+        hi : Nat
+        ok : lo ≤ hi
+      inductive 𝓝 where
+        | mk (n : Nat) : n % 2 = 0 → 𝓝
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal "𝕜's field ok is a proof, which Lean cannot derive ToJson and FromJson for: give 𝕜 its own",
+                   assert_raises(RbLean::TermError) { l.bind("𝕜", source) }.message
+      assert_equal "𝓝.mk has a proof field, which Lean cannot derive ToJson and FromJson for: give 𝓝 its own",
+                   assert_raises(RbLean::TermError) { l.bind("𝓝", source) }.message
+    end
+  end
+
   def test_wrong_number_of_arguments
     RbLean.start(timeout: 60) do |l|
       gcd = l.bind("Nat.gcd", "")

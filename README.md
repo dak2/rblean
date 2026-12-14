@@ -166,6 +166,7 @@ Values map like this:
 - a Lean core type, such as `Nat`
 - a type with indices, such as `Vec α n`
 - a type with its own `ToJson` and `FromJson`: pass its JSON instead
+- a type with a proof field, such as `ok : lo ≤ hi`: Lean cannot derive its `ToJson` and `FromJson`, so give it its own
 - a polymorphic function, or one with an implicit argument or instance Lean cannot find
 - a type without `ToJson` or `FromJson`, such as `Char`, when the function is called
 
