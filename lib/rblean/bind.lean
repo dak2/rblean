@@ -16,6 +16,16 @@ partial def tree (params : Array Expr) (e : Expr) : StateRefT (Array Name) MetaM
     modify (·.push n)
   return Json.mkObj [("const", toString n), ("args", Json.arr args)]
 
+def field (params : Array Expr) (n owner : Name) (name : Option String) (type : Expr) :
+    StateRefT (Array Name) MetaM Json := do
+  -- Not left to tree: it reaches the proof's terms, such as `s.1`, and names those instead of the field.
+  if ← isProp type then
+    let what := match name with
+      | some f => s!"{owner}'s field {f} is a proof"
+      | none => s!"{owner} has a proof field"
+    throwError "{what}, which Lean cannot derive ToJson and FromJson for: give {n} its own"
+  return Json.mkObj [("name", toJson name), ("type", ← tree params type)]
+
 def describe (n : Name) : StateRefT (Array Name) MetaM Json := do
   let env ← getEnv
   let ind ← getConstInfoInduct n
@@ -29,15 +39,14 @@ def describe (n : Name) : StateRefT (Array Name) MetaM Json := do
       -- Not the constructor's fields: the derived ToJson flattens parent structures like this.
       withLocalDeclD `s (mkAppN (mkConst n (ind.levelParams.map mkLevelParam)) params) fun s => do
         let fields ← (getStructureFieldsFlattened env n (includeSubobjectFields := false)).mapM fun f => do
-          return Json.mkObj [("name", f.getString!), ("type", ← tree params (← inferType (← mkProjection s f)))]
+          field params n n f.getString! (← inferType (← mkProjection s f))
         return Json.mkObj [("ctor", toString (getStructureCtor env n).name.eraseMacroScopes), ("fields", Json.arr fields)]
     else
       let ctors ← ind.ctors.toArray.mapM fun c => do
         forallTelescopeReducing (← instantiateForall (← getConstInfoCtor c).type params) fun xs _ => do
           let fields ← xs.mapM fun x => do
             let d ← x.fvarId!.getDecl
-            let name := if d.userName.hasMacroScopes then Json.null else d.userName.getString!
-            return Json.mkObj [("name", name), ("type", ← tree params d.type)]
+            field params n c.eraseMacroScopes (if d.userName.hasMacroScopes then none else d.userName.getString!) d.type
           return Json.mkObj [("name", c.eraseMacroScopes.getString!), ("fields", Json.arr fields)]
       return Json.mkObj [("ctors", Json.arr ctors)]
 
