@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/dak2/rblean/compare/v0.8.0...v0.9.0) (2026-12-16)
+
+
+### Features
+
+* find a counterexample to a Lean property in Ruby code ([#99](https://github.com/dak2/rblean/issues/99)) ([87219c4](https://github.com/dak2/rblean/commit/87219c473d59148d956a855d0119d2b8fab9705c))
+
+
+### Bug Fixes
+
+* name the proof field when bind cannot derive a type's JSON ([#100](https://github.com/dak2/rblean/issues/100)) ([4003b35](https://github.com/dak2/rblean/commit/4003b35fc6211ea5a428137f32f7bc6616ce2fe6))
+
 ## [0.8.0](https://github.com/dak2/rblean/compare/v0.7.2...v0.8.0) (2026-12-13)
 
 
