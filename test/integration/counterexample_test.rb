@@ -42,6 +42,9 @@ class CounterexampleIntegrationTest < Minitest::Test
     instance : Lean.FromJson 𝓝 :=
       ⟨fun j => do let n ← Lean.fromJson? j; if h : n % 2 = 0 then return ⟨n, h⟩ else throw "odd"⟩
     def 𝓝.halfIs (x : 𝓝) (n : Nat) : Bool := x.n / 2 == n
+    structure 𝔽 (α : Type) [BEq α] where
+      items : List α
+    def 𝔽.countIs (f : 𝔽 String) (n : Nat) : Bool := f.items.length == n
   LEAN
 
   def test_bound_type
@@ -90,6 +93,13 @@ class CounterexampleIntegrationTest < Minitest::Test
   def test_structure_with_a_parent
     RbLean.start(timeout: 60) do |l|
       assert_nil l.counterexample("Point3.sumIs", SOURCE) { |p| p.x + p.z }
+    end
+  end
+
+  def test_type_with_an_instance_argument
+    RbLean.start(timeout: 60) do |l|
+      assert_nil l.counterexample("𝔽.countIs", SOURCE) { |f| f.items.size }
+      refute_nil l.counterexample("𝔽.countIs", SOURCE) { |f| f.items.uniq.size }
     end
   end
 
