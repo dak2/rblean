@@ -9,6 +9,7 @@ module RbLean
     def declaration_axioms: (String | _ToS source, ?timeout: Numeric?) -> Hash[String, Array[String]]
     def eval: (String | _ToS term, String | _ToS source, ?timeout: Numeric?) -> untyped
     def bind: (String | Symbol name, String | _ToS source, ?timeout: Numeric?) -> (^(*untyped) -> untyped | Module)
+    def counterexample: (String | Symbol name, String | _ToS source, ?count: Integer, ?random: Random, ?timeout: Numeric?) { (*untyped) -> untyped } -> [Array[untyped], untyped]?
     def document: (String | _ToS name) -> Document
     def close: () -> nil
     def closed?: () -> bool

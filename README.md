@@ -172,6 +172,20 @@ Values map like this:
 
 Calling a bound function raises `TermError` when Lean rejects a value, `SourceError` when an error in the source keeps the function from running, and `ArgumentError` for a wrong number of arguments or a `Data` value bound on another source.
 
+### Test Ruby code against a Lean property
+
+`counterexample` runs the block on values generated from a Lean property's argument types and asks Lean whether each result satisfies it. The property is a function returning `Bool` whose last argument is the block's result. It returns the first failing inputs and result, or `nil`. This tests the Ruby code on many values; it does not prove it.
+
+```ruby
+source = <<~LEAN
+  def doubles (n m : Nat) : Bool := m == 2 * n
+LEAN
+RbLean.start do |lean|
+  lean.counterexample("doubles", source) { |n| n * 2 }  # => nil
+  lean.counterexample("doubles", source) { |n| n + 2 }  # => a failing case, such as [[0], 2]
+end
+```
+
 ### Use a Lake project
 
 Pass `project:` to import the modules of a Lake project. Run `lake build` there first. The example uses a project made with `lake new MyProject lib`.
