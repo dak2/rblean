@@ -10,7 +10,11 @@ module RbLean
 
       def self.type(tree)
         args = tree["args"]
-        args.empty? ? tree["const"] : "(#{tree["const"]} #{args.map { type(it) }.join(" ")})"
+        return tree["const"] if args.empty?
+
+        # Not without @ when an argument is `_`: that one is implicit, so Lean would take the next argument for it.
+        at = args.any? { it["const"] == "_" } ? "@" : ""
+        "(#{at}#{tree["const"]} #{args.map { type(it) }.join(" ")})"
       end
 
       def initialize(types, random)
