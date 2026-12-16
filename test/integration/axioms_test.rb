@@ -46,6 +46,8 @@ class AxiomsIntegrationTest < Minitest::Test
       assert_equal({}, l.declaration_axioms(""))
       assert_equal({ "𝕜" => ["sorryAx"] }, l.declaration_axioms("example : True := trivial\ntheorem 𝕜 : 1 = 2 := sorry"))
       assert_equal({ "example" => ["sorryAx"] }, l.declaration_axioms("@[simp] example : 1 = 2 := by\n  sorry"))
+      assert_equal({ "𝕜" => ["sorryAx"], "example" => ["sorryAx"] },
+                   l.declaration_axioms("import Lean.Data.Json\ntheorem 𝕜 : 1 = 2 := sorry\nexample : 1 = 2 := sorry"))
     end
   end
 
@@ -71,6 +73,9 @@ class AxiomsIntegrationTest < Minitest::Test
 
       err = assert_raises(RbLean::SourceError) { l.declaration_axioms("theorem 𝕜 : 1 := 1\ntheorem 𝓝 : 2 := 2") }
       assert_equal [1, 2], err.errors.map(&:line)
+
+      err = assert_raises(RbLean::SourceError) { l.declaration_axioms("import Lean.Data.Json\ntheorem 𝕜 : 1 := 1") }
+      assert_equal([[2, 12]], err.errors.map { |m| [m.line, m.column] })
     end
   end
 
