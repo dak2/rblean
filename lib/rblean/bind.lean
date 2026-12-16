@@ -11,10 +11,15 @@ partial def tree (params : Array Expr) (e : Expr) : StateRefT (Array Name) MetaM
   let e ← whnfR (← instantiateMVars e).cleanupAnnotations
   if let some i := params.findIdx? (· == e) then return Json.mkObj [("param", i)]
   let .const n _ := e.getAppFn | throwError "{e} cannot be passed as JSON"
-  let args ← e.getAppArgs.mapM (tree params)
+  let infos := (← getFunInfoNArgs e.getAppFn e.getAppArgs.size).paramInfo
+  -- Not the instance itself, such as `instDecidableEqString`: Lean finds it again from `_`.
+  let args ← e.getAppArgs.mapIdxM fun i a =>
+    if infos[i]?.any (·.isInstImplicit) then pure (Json.mkObj [("const", "_"), ("args", Json.arr #[])]) else tree params a
   if (← isInductive n) && !(← isCore n) && !(← get).contains n then
     modify (·.push n)
-  return Json.mkObj [("const", toString n), ("args", Json.arr args)]
+  let fields : List (String × Json) := [("const", toString n), ("args", Json.arr args)]
+  -- Not by position alone: Lean fills an implicit argument itself unless the type is written with `@`.
+  return Json.mkObj (if infos.any (!·.isExplicit) then fields ++ [("explicit", Json.bool true)] else fields)
 
 def field (params : Array Expr) (n owner : Name) (name : Option String) (type : Expr) :
     StateRefT (Array Name) MetaM Json := do

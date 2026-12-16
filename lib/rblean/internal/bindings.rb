@@ -136,7 +136,7 @@ module RbLean
       def instantiate(type, args)
         return args.fetch(type["param"]) if type.key?("param")
 
-        { "const" => type["const"], "args" => type["args"].map { |t| instantiate(t, args) } }
+        type.merge("args" => type["args"].map { |t| instantiate(t, args) })
       end
 
       def encode_data(value, args)

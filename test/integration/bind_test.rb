@@ -214,6 +214,19 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_type_with_an_implicit_parameter
+    source = <<~LEAN
+      inductive Kind where | cls | mod
+      structure Wrap {α : Type} where
+        x : α
+      def wrap (k : Kind) : @Wrap Kind := ⟨k⟩
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      kind = l.bind("Kind", source)
+      assert_equal kind::Mod.new, l.bind("wrap", source).(kind::Mod.new).x
+    end
+  end
+
   def test_type_that_cannot_be_derived
     source = <<~LEAN
       structure 𝕜 where
