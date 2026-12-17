@@ -29,6 +29,7 @@ class CounterexampleIntegrationTest < Minitest::Test
     def 𝕜.sizeIs (k : 𝕜) (n : Nat) : Bool := k.keys.length == n
     def notBool (n : Nat) : Nat := n
     def isOne (n : Nat) : Bool := n == 1
+    def doubles (n m : Nat) : Bool := m == 2 * n
     def lengthIs (xs : List Nat) (n : Nat) : Bool := xs.length == n
     structure Point where
       x : Nat
@@ -48,8 +49,11 @@ class CounterexampleIntegrationTest < Minitest::Test
     RbLean.start(timeout: 60) do |l|
       size = ->(t) { t.respond_to?(:left) ? size.(t.left) + 1 + size.(t.right) : 0 }
       assert_nil l.counterexample("Tree.sizeIs", SOURCE) { |t| size.(t) }
-      (tree,), result = l.counterexample("Tree.sizeIs", SOURCE, random: Random.new(1)) { |t| [size.(t), 1].min }
-      assert_operator size.(tree), :>, 1
+      (tree,), result = l.counterexample("Tree.sizeIs", SOURCE) { |t| [size.(t), 1].min }
+      tree_class = tree.class
+      leaf = l.bind("Tree", SOURCE)::Leaf.new
+      assert_includes [tree_class.new(left: leaf, value: 0, right: tree_class.new(left: leaf, value: 0, right: leaf)),
+                       tree_class.new(left: tree_class.new(left: leaf, value: 0, right: leaf), value: 0, right: leaf)], tree
       assert_equal 1, result
     end
   end
@@ -76,6 +80,25 @@ class CounterexampleIntegrationTest < Minitest::Test
     RbLean.start(timeout: 60) do |l|
       assert_nil l.counterexample("isOne", SOURCE) { 1 }
       assert_equal [[], 2], l.counterexample("isOne", SOURCE) { 2 }
+    end
+  end
+
+  def test_counterexample_that_cannot_shrink
+    RbLean.start(timeout: 60) do |l|
+      assert_equal [[0], 2], l.counterexample("doubles", SOURCE) { |n| n + 2 }
+    end
+  end
+
+  def test_block_that_raises_while_shrinking
+    RbLean.start(timeout: 60) do |l|
+      calls = 0
+      (n,), result = l.counterexample("doubles", SOURCE, count: 10) do |k|
+        calls += 1
+        raise "shrinking" if calls > 10
+
+        k + 2
+      end
+      refute_equal 2 * n, result
     end
   end
 

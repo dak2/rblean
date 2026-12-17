@@ -1,10 +1,23 @@
 module RbLean
   module Internal
     class Generator
+      class Node
+        attr_reader tree: Hash[String, untyped]
+        attr_reader head: untyped
+        attr_reader args: Array[Node]
+
+        def initialize: (Hash[String, untyped] tree, untyped head, Array[Node] args) -> void
+        def with: (?tree: Hash[String, untyped], ?head: untyped, ?args: Array[Node]) -> Node
+      end
+
       def self.type: (Hash[String, untyped] tree) -> String
 
       def initialize: (Hash[String, Hash[String, untyped]] types, Random random) -> void
-      def term: (Hash[String, untyped] tree, Integer size) -> String
+      def value: (Hash[String, untyped] tree, Integer size) -> Node
+      def lean: (Node node) -> String
+      def shrink: (Node node) -> Array[Node]
+
+      def shrink_case: (Array[Node] nodes) -> Array[Array[Node]]
     end
   end
 end

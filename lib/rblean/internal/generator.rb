@@ -8,6 +8,9 @@ module RbLean
       DEPTH = 100
       private_constant :STRINGS, :DEPTH
 
+      # Not a Lean string kept alone: shrinking needs the value's parts.
+      Node = Data.define(:tree, :head, :args)
+
       def self.type(tree)
         args = tree["args"]
         args.empty? ? tree["const"] : "(#{tree["const"]} #{args.map { type(it) }.join(" ")})"
@@ -18,23 +21,54 @@ module RbLean
         @random = random
       end
 
-      def term(tree, size)
-        const = tree["const"]
+      def value(tree, size)
         args = tree["args"]
         n = [size, 0].max
-        case const
-        when "Nat" then @random.rand(0..(2 * n)).to_s
-        when "Int" then "(#{@random.rand((-2 * n)..(2 * n))} : Int)"
-        when "Float" then "(#{@random.rand((-2 * n)..(2 * n)) / 2.0} : Float)"
-        when "Bool" then @random.rand(2).zero?.to_s
-        when "String" then lean_string(STRINGS[@random.rand(0..[n, STRINGS.size - 1].min)])
-        when "List", "Array"
-          items = Array.new(@random.rand(0..n)) { term(args[0], n / 2) }
-          "#{"#" if const == "Array"}[#{items.join(", ")}]"
-        when "Option" then @random.rand(4).zero? ? "none" : "(some #{term(args[0], size)})"
-        when "Prod" then "(#{term(args[0], size)}, #{term(args[1], size)})"
+        case tree["const"]
+        when "Nat" then Node.new(tree, @random.rand(0..(2 * n)), [])
+        when "Int" then Node.new(tree, @random.rand((-2 * n)..(2 * n)), [])
+        when "Float" then Node.new(tree, @random.rand((-2 * n)..(2 * n)) / 2.0, [])
+        when "Bool" then Node.new(tree, @random.rand(2).zero?, [])
+        when "String" then Node.new(tree, STRINGS[@random.rand(0..[n, STRINGS.size - 1].min)], [])
+        when "List", "Array" then Node.new(tree, nil, Array.new(@random.rand(0..n)) { value(args[0], n / 2) })
+        when "Option" then Node.new(tree, nil, @random.rand(4).zero? ? [] : [value(args[0], size)])
+        when "Prod" then Node.new(tree, nil, [value(args[0], size), value(args[1], size)])
         else bound(tree, size)
         end
+      end
+
+      def lean(node)
+        args = node.args.map { lean(it) }
+        case node.tree["const"]
+        when "Int", "Float" then "(#{node.head} : #{node.tree["const"]})"
+        when "Nat", "Bool" then node.head.to_s
+        when "String" then "\"#{node.head.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
+        when "List" then "[#{args.join(", ")}]"
+        when "Array" then "#[#{args.join(", ")}]"
+        when "Option" then args.empty? ? "none" : "(some #{args[0]})"
+        when "Prod" then "(#{args.join(", ")})"
+        else bound_lean(node, args)
+        end
+      end
+
+      # Not every smaller value: the first ones jump furthest, so few rounds reach a small counterexample.
+      def shrink(node)
+        head = node.head
+        case node.tree["const"]
+        when "Nat", "Int" then [0, head / 2, head - (head <=> 0)].uniq.select { it.abs < head.abs }.map { node.with(head: it) }
+        when "Float" then [0.0, head.truncate.to_f].uniq.select { it.abs < head.abs }.map { node.with(head: it) }
+        when "Bool" then head ? [node.with(head: false)] : []
+        when "String" then head.empty? ? [] : [node.with(head: "")]
+        when "List", "Array", "Option" then [*fewer_args(node), *smaller_args(node)]
+        when "Prod" then smaller_args(node)
+        else [*same_type_args(node), *leaves(node), *smaller_args(node)].uniq
+        end
+      end
+
+      # Not the first input's candidates first: with many of them, the later inputs would never shrink.
+      def shrink_case(nodes)
+        per_input = nodes.each_with_index.map { |node, i| shrink(node).map { |s| nodes.dup.tap { it[i] = s } } }
+        (0...per_input.map(&:size).max.to_i).flat_map { |j| per_input.filter_map { it[j] } }
       end
 
       private
@@ -43,7 +77,7 @@ module RbLean
         desc = @types[tree["const"]]
         # Not only a missing type: one with its own JSON and a proof field has no shape to build values from.
         raise TermError, "no values of #{tree["const"]} can be generated" unless desc&.key?("fields") || desc&.key?("ctors")
-        return structure(tree, desc["fields"], size) if desc.key?("fields")
+        return apply(tree, desc["ctor"], desc["fields"], size) if desc.key?("fields")
 
         ctors = desc["ctors"]
         raise TermError, "#{tree["const"]} has no values" if ctors.empty?
@@ -56,19 +90,43 @@ module RbLean
           ctors = leaves unless leaves.empty?
         end
         ctor = ctors[@random.rand(ctors.size)]
-        apply(ctor["ctor"], ctor["fields"], tree["args"], size - 1)
+        apply(tree, ctor["ctor"], ctor["fields"], size - 1)
       end
 
-      # Not the constructor: with `extends` it takes the parent as one field, while the fields here are flattened.
-      def structure(tree, fields, size)
-        values = fields.map { |f| "«#{f["name"]}» := #{term(instantiate(f["type"], tree["args"]), size)}" }
-        "({ #{values.join(", ")} } : #{self.class.type(tree)})"
+      def apply(tree, ctor, fields, size)
+        Node.new(tree, ctor, fields.map { |f| value(instantiate(f["type"], tree["args"]), size) })
       end
 
-      def apply(ctor, fields, args, size)
-        return ctor if fields.empty?
+      # Not the constructor for a structure: with `extends` it takes the parent as one field, while the fields here are flattened.
+      def bound_lean(node, args)
+        desc = @types[node.tree["const"]]
+        if desc.key?("fields")
+          values = desc["fields"].zip(args).map { |f, a| "«#{f["name"]}» := #{a}" }
+          return "({ #{values.join(", ")} } : #{self.class.type(node.tree)})"
+        end
+        args.empty? ? node.head : "(#{node.head} #{args.join(" ")})"
+      end
 
-        "(#{ctor} #{fields.map { |f| term(instantiate(f["type"], args), size) }.join(" ")})"
+      def fewer_args(node)
+        return [] if node.args.empty?
+
+        removed = node.args.each_index.map { |i| node.with(args: node.args.reject.with_index { |_, j| i == j }) }
+        [node.with(args: []), *(node.args.size > 1 ? removed : [])]
+      end
+
+      def smaller_args(node)
+        node.args.each_with_index.flat_map do |arg, i|
+          shrink(arg).map { |s| node.with(args: node.args.dup.tap { it[i] = s }) }
+        end
+      end
+
+      def same_type_args(node) = node.args.select { it.tree == node.tree }
+
+      def leaves(node)
+        desc = @types[node.tree["const"]]
+        return [] unless desc&.key?("ctors") && !node.args.empty?
+
+        desc["ctors"].select { it["fields"].empty? }.map { node.with(head: it["ctor"], args: []) }
       end
 
       def mentions?(tree, const)
@@ -80,8 +138,6 @@ module RbLean
 
         { "const" => tree["const"], "args" => tree["args"].map { instantiate(it, args) } }
       end
-
-      def lean_string(text) = "\"#{text.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
     end
   end
 end

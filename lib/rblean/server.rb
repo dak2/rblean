@@ -21,6 +21,9 @@ module RbLean
     private_constant :FLOAT
     IDENT = /(?:«[^»]*»|[\p{L}\p{N}_'!?]+)/
     private_constant :IDENT
+    SHRINK_CASES = 100
+    SHRINK_ROUNDS = 50
+    private_constant :SHRINK_CASES, :SHRINK_ROUNDS
     AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :AXIOMS
 
@@ -132,29 +135,32 @@ module RbLean
       end
     end
 
-    def counterexample(name, source, count: 100, random: Random.new, timeout: nil)
+    def counterexample(name, source, count: 100, random: Random.new, timeout: nil, &block)
       bindings, info = describe(name, source, "counterexample", timeout)
       *inputs, output = info["params"]
       raise TermError, "#{name} is not a function that returns Bool" unless output && info["result"]["const"] == "Bool"
 
-      rows = generate(source, bindings, inputs, Internal::Generator.new(info["types"], random), count, timeout)
-      # Not the values the block got: it may change them in place, and Lean must judge the ones it was given.
-      snapshot = JSON.generate(rows, max_nesting: MAX_NESTING)
-      results = rows.map { |row| yield(*decode_row(bindings, row, inputs)) }
-      rows = JSON.parse(snapshot, max_nesting: MAX_NESTING)
-      # Not one call per case: each call elaborates the whole source again.
-      tuple = info["params"].reverse.reduce { |acc, t| { "const" => "Prod", "args" => [t, acc] } }
-      # Not the flat `[*args, r]`: a property with no inputs has a bare result, not a pair.
-      pairs = rows.zip(results).map { |row, r| [*row, bindings.encode(r, output)].reverse.reduce { |acc, v| [v, acc] } }
-      vars = (0...info["params"].size).map { |i| "x#{i}" }
-      parsed = "(← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(pairs, max_nesting: MAX_NESTING))} >>= " \
-               "Lean.fromJson? : Except String (List #{Internal::Generator.type(tuple)})))"
-      json = timed("counterexample") do
-        evaluate(source, "do IO.println (Lean.toJson (#{parsed}.map fun (#{vars.join(", ")}) => #{name} #{vars.join(" ")})).compress",
-                 timeout:, commands: bindings.derived)
+      generator = Internal::Generator.new(info["types"], random)
+      check = ->(cases, &b) { first_failure(name, source, bindings, info["params"], generator, cases, timeout, &b) }
+      # Not count cases with no inputs: they would all be the same one.
+      found = check.(inputs.empty? ? [[]] : Array.new(count) { |i| inputs.map { generator.value(it, 1 + (i * 5 / count)) } }, &block)
+      # Not lost when the block raises on a smaller value: the counterexample found so far still holds.
+      guarded = lambda do |*values|
+        block.(*values)
+      rescue StandardError
+        throw :raised
       end
-      i = JSON.parse(json).index(false)
-      i && [decode_row(bindings, rows[i], inputs), results[i]]
+      # Not until none fails: each round calls Lean twice, each call with its own timeout.
+      SHRINK_ROUNDS.times do
+        break unless found
+
+        cases = generator.shrink_case(found[0])
+        smaller = cases.empty? ? nil : catch(:raised) { check.(cases.first(SHRINK_CASES), &guarded) }
+        break unless smaller
+
+        found = smaller
+      end
+      found&.drop(1)
     end
 
     def document(name)
@@ -217,14 +223,35 @@ module RbLean
       end
     end
 
-    # Not values built in Ruby: a type with its own FromJson has a JSON that only Lean can make.
-    def generate(source, bindings, types, generator, count, timeout)
-      # Not asked of Lean: `[[]]` leaves the element type unknown, and with no inputs one case is all there is.
-      return [[]] if types.empty?
+    def first_failure(name, source, bindings, params, generator, cases, timeout)
+      *inputs, output = params
+      rows = generate(source, bindings, inputs, generator, cases, timeout)
+      # Not the values the block got: it may change them in place, and Lean must judge the ones it was given.
+      snapshot = JSON.generate(rows, max_nesting: MAX_NESTING)
+      results = rows.map { |row| yield(*decode_row(bindings, row, inputs)) }
+      rows = JSON.parse(snapshot, max_nesting: MAX_NESTING)
+      # Not one call per case: each call elaborates the whole source again.
+      tuple = params.reverse.reduce { |acc, t| { "const" => "Prod", "args" => [t, acc] } }
+      # Not the flat `[*args, r]`: a property with no inputs has a bare result, not a pair.
+      pairs = rows.zip(results).map { |row, r| [*row, bindings.encode(r, output)].reverse.reduce { |acc, v| [v, acc] } }
+      vars = (0...params.size).map { |i| "x#{i}" }
+      parsed = "(← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(pairs, max_nesting: MAX_NESTING))} >>= " \
+               "Lean.fromJson? : Except String (List #{Internal::Generator.type(tuple)})))"
+      json = timed("counterexample") do
+        evaluate(source, "do IO.println (Lean.toJson (#{parsed}.map fun (#{vars.join(", ")}) => #{name} #{vars.join(" ")})).compress",
+                 timeout:, commands: bindings.derived)
+      end
+      i = JSON.parse(json).index(false)
+      i && [cases[i], decode_row(bindings, rows[i], inputs), results[i]]
+    end
 
-      terms = Array.new(count) { |i| types.map { |t| generator.term(t, 1 + (i * 5 / count)) } }
-      terms.each_slice(100).flat_map do |chunk|
-        list = chunk.map { |ts| "[#{ts.zip(types).map { |x, t| "Lean.toJson (#{x} : #{Internal::Generator.type(t)})" }.join(", ")}]" }
+    # Not values built in Ruby: a type with its own FromJson has a JSON that only Lean can make.
+    def generate(source, bindings, types, generator, cases, timeout)
+      # Not asked of Lean: `[[]]` leaves the element type unknown.
+      return cases if types.empty?
+
+      cases.each_slice(100).flat_map do |chunk|
+        list = chunk.map { |c| "[#{c.zip(types).map { |n, t| "Lean.toJson (#{generator.lean(n)} : #{Internal::Generator.type(t)})" }.join(", ")}]" }
         json = timed("counterexample") do
           evaluate(source, "IO.println (RbLeanFloat.render (Lean.toJson [#{list.join(", ")}]))", timeout:, commands: bindings.derived)
         end
