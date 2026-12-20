@@ -173,6 +173,8 @@ Values map like this:
 - a polymorphic function, or one with an implicit argument or instance Lean cannot find
 - a type without `ToJson` or `FromJson`, such as `Except ε α`, when the function is called
 
+A function's proof arguments, such as `(h : i < xs.size)`, are not passed from Ruby: Lean decides each proposition when the function is called and raises `TermError` when it does not hold. `bind` raises `TermError` for a proposition Lean cannot decide.
+
 Calling a bound function raises `TermError` when Lean rejects a value, `SourceError` when an error in the source keeps the function from running, and `ArgumentError` for a wrong number of arguments or a `Data` value bound on another source.
 
 ### Test Ruby code against a Lean property
@@ -189,7 +191,7 @@ RbLean.start do |lean|
 end
 ```
 
-It raises `TermError` for a property that takes a subtype, such as `{n : Nat // n > 0}`, as it cannot generate values that satisfy the condition.
+It raises `TermError` for a property that takes a subtype, such as `{n : Nat // n > 0}`, or a proof, as it cannot generate values that satisfy the condition.
 
 ### Use a Lake project
 

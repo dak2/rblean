@@ -99,19 +99,27 @@ module RbLean
       bindings, info = describe(name, source, "bind", timeout)
       return bindings[info["type"]] if info["type"]
 
-      arity = info["params"].size
+      params = info["params"]
+      inputs = params.reject { it.key?("proof") }
       lambda do |*args|
-        raise ArgumentError, "wrong number of arguments (given #{args.size}, expected #{arity})" if args.size != arity
+        raise ArgumentError, "wrong number of arguments (given #{args.size}, expected #{inputs.size})" if args.size != inputs.size
 
         # Not Lean syntax built in Ruby: FromJson decodes each argument at the type Lean infers for it.
-        values = args.zip(info["params"]).map do |a, type|
+        values = args.zip(inputs).map do |a, type|
           json = JSON.generate(bindings.encode(a, type), max_nesting: MAX_NESTING)
-          "(← IO.ofExcept (Lean.Json.parse #{lean_string(json)} >>= Lean.fromJson?))"
+          "IO.ofExcept (Lean.Json.parse #{lean_string(json)} >>= Lean.fromJson?)"
+        end.each
+        lets = params.each_index.filter_map { |i| "let x#{i} ← #{values.next}" unless params[i].key?("proof") }
+        refs = params.each_index.map { |i| params[i].key?("proof") ? "h#{i}" : "x#{i}" }
+        # Not `by decide`: the arguments are known only when the term runs, so `dite` decides each proposition then.
+        call = params.each_with_index.reverse_each.reduce("pure (#{["f", *refs].join(" ")})") do |inner, (type, i)|
+          next inner unless type.key?("proof")
+
+          "(dite _ (fun h#{i} => #{inner}) (fun _ => throw (IO.userError #{lean_string("#{type["proof"]} does not hold")})))"
         end
-        term = [name, *values].join(" ")
-        json = timed(name.to_s) do
-          evaluate(source, "do IO.println (RbLeanFloat.render (Lean.toJson (#{term})))", timeout:, commands: bindings.derived)
-        end
+        # Not the name in the call: a local such as `x0` would shadow a function of that name.
+        action = ["do", "let f := #{name}", *lets, "IO.println (RbLeanFloat.render (Lean.toJson (← #{call})))"].join("\n  ")
+        json = timed(name.to_s) { evaluate(source, action, timeout:, commands: bindings.derived) }
         bindings.decode(JSON.parse(json, max_nesting: MAX_NESTING), info["result"])
       end
     end
@@ -120,6 +128,7 @@ module RbLean
       bindings, info = describe(name, source, "counterexample", timeout)
       *inputs, output = info["params"]
       raise TermError, "#{name} is not a function that returns Bool" unless output && info["result"]["const"] == "Bool"
+      raise TermError, "#{name} takes a proof, which counterexample cannot generate" if info["params"].any? { it.key?("proof") }
 
       generator = Internal::Generator.new(info["types"], random)
       check = ->(cases, &b) { first_failure(name, source, bindings, info["params"], generator, cases, timeout, &b) }

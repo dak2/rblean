@@ -322,6 +322,28 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_proof_arguments
+    source = <<~LEAN
+      def get (xs : Array Nat) (i : Nat) (h : i < xs.size) : Nat := xs[i]
+      def between (a b : Nat) (h₁ : a < b) (h₂ : b < 10) : Nat := b - a
+      def any (n : Nat) (h : ∀ k : Nat, k + n = n + k) : Nat := n
+      def x0 (n : Nat) (h0 : n > 0) : Nat := n - 1
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      get = l.bind("get", source)
+      assert_equal 3, get.([1, 2, 3], 2)
+      assert_equal "i < xs.size does not hold", assert_raises(RbLean::TermError) { get.([1, 2, 3], 3) }.message
+      assert_raises(ArgumentError) { get.([1, 2, 3], 2, true) }
+      between = l.bind("between", source)
+      assert_equal 4, between.(1, 5)
+      assert_equal "a < b does not hold", assert_raises(RbLean::TermError) { between.(5, 1) }.message
+      assert_equal "b < 10 does not hold", assert_raises(RbLean::TermError) { between.(1, 20) }.message
+      assert_equal 1, l.bind("x0", source).(2)
+      assert_equal "any needs a proof of ∀ (k : Nat), k + n = n + k, which Lean cannot decide",
+                   assert_raises(RbLean::TermError) { l.bind("any", source) }.message
+    end
+  end
+
   def test_wrong_number_of_arguments
     RbLean.start(timeout: 60) do |l|
       gcd = l.bind("Nat.gcd", "")
