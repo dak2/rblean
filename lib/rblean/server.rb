@@ -282,13 +282,16 @@ module RbLean
     end
 
     def find_declaration_axioms(target, source, timeout)
+      # Not import Lean before the whole source: Lean rejects the source's own imports after any other line.
+      header, body = split_header(source.to_s)
       # Not under warningAsError: strict would turn the sorry warning this looks for into an error.
-      text = "import Lean\nset_option warningAsError false\n#{source}\n"
+      before = "import Lean\n#{header}\nset_option warningAsError false\n"
+      text = "#{before}#{body}\n"
       # Not checked in the run with the helper: an unfinished last command would report the helper's first token.
       checked = target.elaborate(text, timeout:)
       errors = checked.errors
       # Not a Hash with the rest: Lean drops a declaration it cannot parse, so its sorry would go unseen.
-      raise(SourceError, errors.map { |m| shift_up(m, 2) }) unless errors.empty?
+      raise(SourceError, errors.map { |m| to_source(m, header, before.count("\n") + 1) }) unless errors.empty?
 
       result = target.elaborate("#{text}#{AXIOMS}\n#eval show Lean.Elab.Command.CommandElabM Unit from " \
                                 "do IO.println (← RbLeanAxioms.run #{text.count("\n")}).compress\n", timeout:)
@@ -391,12 +394,6 @@ module RbLean
         end
       end
       message.with(span: Span.new(map.(message.span.start), map.(message.span.stop)))
-    end
-
-    def shift_up(message, lines)
-      # Not line 0: an error in the header lands on the lines put before the source.
-      shift = ->(pos) { pos.line > lines ? pos.with(line: pos.line - lines) : Position.new(1, 0) }
-      message.with(span: Span.new(shift.(message.span.start), shift.(message.span.stop)))
     end
 
     def lean_string(text) = "\"#{text.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
