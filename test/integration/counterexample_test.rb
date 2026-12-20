@@ -144,6 +144,19 @@ class CounterexampleIntegrationTest < Minitest::Test
     end
   end
 
+  def test_core_types_lean_has_no_json_for
+    source = <<~LEAN
+      def wraps (a : UInt8) (r : Nat) : Bool := r == (a + 1).toNat
+      def upper (c : Char) (r : String) : Bool := r == c.toUpper.toString
+      def total (v : Vector Int8 3) (r : Int) : Bool := r == (v.toList.map (·.toInt)).sum
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal [[255], 256], l.counterexample("wraps", source) { |a| a + 1 }
+      assert_nil l.counterexample("upper", source, &:upcase)
+      assert_nil l.counterexample("total", source, &:sum)
+    end
+  end
+
   def test_subtype
     RbLean.start(timeout: 60) do |l|
       source = "def ok (n : {n : Nat // n > 0}) (m : Nat) : Bool := m > 0"
