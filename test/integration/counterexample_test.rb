@@ -157,6 +157,14 @@ class CounterexampleIntegrationTest < Minitest::Test
     end
   end
 
+  def test_proof_argument
+    RbLean.start(timeout: 60) do |l|
+      source = "def below (n : Nat) (h : n > 0) (r : Nat) : Bool := r < n"
+      assert_equal "below takes a proof, which counterexample cannot generate",
+                   assert_raises(RbLean::TermError) { l.counterexample("below", source) { 0 } }.message
+    end
+  end
+
   def test_subtype
     RbLean.start(timeout: 60) do |l|
       source = "def ok (n : {n : Nat // n > 0}) (m : Nat) : Bool := m > 0"

@@ -98,7 +98,13 @@ def signature (e : Expr) : StateRefT (Array Name) MetaM (List (String × Json)) 
   forallTelescopeReducing type fun xs r => do
     let params ← xs.mapM fun x => do
       unless (← x.fvarId!.getBinderInfo).isExplicit do throwError "{e} has a non-explicit argument"
-      tree #[] (← inferType x)
+      let t ← inferType x
+      -- Not asked of Ruby: it has no proofs, so Lean decides the proposition at the call.
+      if ← isProp t then
+        if (← synthInstance? (mkApp (mkConst ``Decidable) t)).isNone then
+          throwError "{e} needs a proof of {t}, which Lean cannot decide"
+        return Json.mkObj [("proof", toString (← ppExpr t))]
+      tree #[] t
     return [("params", Json.arr params), ("result", ← tree #[] r)]
 
 partial def describeFrom (named? : Option Name) (i : Nat) (acc : List (String × Json)) :
