@@ -10,6 +10,14 @@ partial def tree (params : Array Expr) (e : Expr) : StateRefT (Array Name) MetaM
   -- Not the type as written: an abbrev such as `Kind × Nat` would hide the Prod from Ruby.
   let e ← whnfR (← instantiateMVars e).cleanupAnnotations
   if let some i := params.findIdx? (· == e) then return Json.mkObj [("param", i)]
+  -- Not the predicate: it is a function, which has no JSON; the value alone crosses, and FromJson checks it.
+  if e.isAppOfArity ``Subtype 2 then
+    let theirs (cls inst : Name) : MetaM Bool := do
+      let some i ← synthInstance? (← mkAppM cls #[e]) | return false
+      return i.getAppFn.constName? != some inst
+    -- Not unwrapped with the source's own instances: their JSON need not be the underlying value's.
+    let own := (← theirs ``ToJson ``RbLeanSubtype.instToJson) || (← theirs ``FromJson ``RbLeanSubtype.instFromJson)
+    return Json.mkObj [("const", "Subtype"), ("args", Json.arr #[← tree params e.appFn!.appArg!]), ("json", own)]
   let .const n _ := e.getAppFn | throwError "{e} cannot be passed as JSON"
   let infos := (← getFunInfoNArgs e.getAppFn e.getAppArgs.size).paramInfo
   -- Not the instance itself, such as `instDecidableEqString`: Lean finds it again from `_`.

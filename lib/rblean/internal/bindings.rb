@@ -46,6 +46,7 @@ module RbLean
         case [type["const"], value]
         in ["List" | "Array", Array] then value.map { |v| encode(v, args[0]) }
         in ["Option", _] then value.nil? ? nil : encode(value, args[0])
+        in ["Subtype", _] unless type["json"] then encode(value, args[0])
         # Not only the nested pairs Lean's ToJson writes: `(a, b, c)` is `(a, (b, c))` in Lean, so both are taken.
         in ["Prod", [a, *rest]] if rest.size > 1 && args[1]["const"] == "Prod"
           [encode(a, args[0]), encode(rest, args[1])]
@@ -68,6 +69,7 @@ module RbLean
         case name
         when "List", "Array" then json.map { |j| decode(j, args[0]) }
         when "Option" then json.nil? ? nil : decode(json, args[0])
+        when "Subtype" then type["json"] ? json : decode(json, args[0])
         when "Float" then NON_FINITE.fetch(json, json)
         when "Prod"
           rest = decode(json[1], args[1])

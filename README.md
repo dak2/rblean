@@ -158,6 +158,7 @@ Values map like this:
 | `List α`, `Array α` | `Array` |
 | `Option α` | the value, or `nil` for `none` |
 | `α × β × γ` | `[a, b, c]` |
+| `{x : α // p x}` | the value of `α`; Lean checks `p` when it decodes it, so `p` must be decidable |
 | an inductive or structure without its own `ToJson` and `FromJson` | its `Data` class |
 | any other type with `ToJson` and `FromJson` | its JSON, such as a `Hash` |
 
@@ -185,6 +186,8 @@ RbLean.start do |lean|
   lean.counterexample("doubles", source) { |n| n + 2 }  # => [[0], 2]
 end
 ```
+
+It raises `TermError` for a property that takes a subtype, such as `{n : Nat // n > 0}`, as it cannot generate values that satisfy the condition.
 
 ### Use a Lake project
 
