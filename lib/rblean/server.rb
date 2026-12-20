@@ -203,8 +203,10 @@ module RbLean
         bindings = @bindings[key] ||= Internal::Bindings.new(key)
         info = JSON.parse(timed(method_name) { evaluate(source, action, timeout:, commands: "#{bindings.derived}\n#{BIND}") })
         # Not kept when Lean rejects a deriving: every later bind on this source would fail on it.
-        failures = bindings.define(info["types"]) do |derived|
-          timed(method_name) { evaluate(source, "IO.println 0", timeout:, commands: derived) }
+        failures = bindings.define(info["types"]) do |derived, defaults|
+          action = "show Lean.Meta.MetaM Unit from do " \
+                   "IO.println (RbLeanFloat.render (← RbLeanBind.defaults #[#{defaults.map { "`#{it}" }.join(", ")}]))"
+          JSON.parse(timed(method_name) { evaluate(source, action, timeout:, commands: "#{derived}\n#{BIND}") }, max_nesting: MAX_NESTING)
         end
         raise failures[info["type"]] if failures.key?(info["type"])
 

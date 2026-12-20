@@ -30,7 +30,10 @@ module RbLean
           shapes.each_key { |c| c.instance_variable_set(:@bindings, self) }
           # Not one deriving for all: a type Lean cannot derive is left out alone, and its JSON passes as is.
           derived = "#{@derived}\nderiving instance Lean.ToJson, Lean.FromJson for #{name}"
-          yield derived
+          with_default = types[name].fetch("fields", []).select { it.key?("default") }
+          # Not asked in a call of its own: the one that checks the deriving reads the defaults too.
+          values = yield derived, with_default.map { it["default"] }
+          default(klass, with_default.zip(values).reject { _2.empty? }.to_h { |f, (j)| [key(f["name"]).to_sym, [j, f["type"]]] })
           @classes[name] = klass
           @shapes.merge!(shapes)
           @types[name] = types[name]
@@ -101,6 +104,16 @@ module RbLean
           shapes[klass] = [ctor["name"], names.all? ? keys : nil, ctor["fields"].map { |f| f["type"] }]
         end
         mod
+      end
+
+      # Not the kept JSON as is: decode passes strings and lists through, so every value would share them.
+      def default(klass, defaults)
+        return if defaults.empty?
+
+        bindings = self
+        klass.define_method(:initialize) do |**fields|
+          super(**defaults.except(*fields.keys).transform_values { |json, type| bindings.decode(Marshal.load(Marshal.dump(json)), type) }, **fields)
+        end
       end
 
       # Not the field name as is: the derived ToJson drops a trailing `?` from the key.

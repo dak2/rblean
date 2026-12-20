@@ -263,6 +263,30 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_structure_defaults
+    source = <<~LEAN
+      noncomputable def 𝓝 : Nat := Classical.choice ⟨1⟩
+      structure 𝕜 where
+        port : Nat := 80
+        ratio : Float := 0.1
+        tags : List String := ["a"]
+        label? : Option String := none
+        tls : Bool := port == 443
+        n : Nat := 𝓝
+      structure 𝕜₁ extends 𝕜 where
+        port := 8080
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      k = l.bind("𝕜", source)
+      assert_equal k.new(port: 80, ratio: 0.1, tags: ["a"], label: nil, tls: true, n: 1), k.new(tls: true, n: 1)
+      # Not computed in Ruby: a default that reads other fields, or one Lean cannot run, stays required.
+      assert_equal "missing keywords: :tls, :n", assert_raises(ArgumentError) { k.new }.message
+      k.new(tls: true, n: 1).tags[0] << "b"
+      assert_equal ["a"], k.new(tls: true, n: 1).tags
+      assert_equal 8080, l.bind("𝕜₁", source).new(tls: false, n: 1).port
+    end
+  end
+
   def test_core_types_lean_has_no_json_for
     source = <<~LEAN
       def inc (a : UInt8) (b : Int8) (c : Fin 5) : UInt8 × Int8 × Fin 5 := (a + 1, b - 1, c + 1)
