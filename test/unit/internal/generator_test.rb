@@ -22,6 +22,7 @@ class GeneratorTest < Minitest::Test
 
   def test_type
     assert_equal "(Prod Nat (List String))", RbLean::Internal::Generator.type(t("Prod", t("Nat"), t("List", t("String"))))
+    assert_equal "(@Set String _)", RbLean::Internal::Generator.type(t("Set", t("String"), t("_")).merge("explicit" => true))
   end
 
   def test_term_is_lean_syntax

@@ -13,7 +13,10 @@ module RbLean
 
       def self.type(tree)
         args = tree["args"]
-        args.empty? ? tree["const"] : "(#{tree["const"]} #{args.map { type(it) }.join(" ")})"
+        return tree["const"] if args.empty?
+
+        at = tree["explicit"] ? "@" : ""
+        "(#{at}#{tree["const"]} #{args.map { type(it) }.join(" ")})"
       end
 
       def initialize(types, random)
@@ -136,7 +139,7 @@ module RbLean
       def instantiate(tree, args)
         return args.fetch(tree["param"]) if tree.key?("param")
 
-        { "const" => tree["const"], "args" => tree["args"].map { instantiate(it, args) } }
+        tree.merge("args" => tree["args"].map { instantiate(it, args) })
       end
     end
   end
