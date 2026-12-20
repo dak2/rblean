@@ -12,7 +12,9 @@ module RbLean
       def initialize(command, chdir:, logger: nil)
         program, *args = command
         # Not popen3(*command): a lone string would be split on spaces or run by the shell.
-        @stdin, @stdout, @stderr, @wait = Open3.popen3([program, program], *args, chdir:)
+        # Not Lean's default: a panic's backtrace lists native addresses and buries its message in a TermError.
+        env = { "LEAN_BACKTRACE" => ENV.fetch("LEAN_BACKTRACE", "0") }
+        @stdin, @stdout, @stderr, @wait = Open3.popen3(env, [program, program], *args, chdir:)
         @tail = +""
         @tail_lock = Mutex.new
         @logger = logger

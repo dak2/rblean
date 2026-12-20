@@ -82,6 +82,7 @@ class EvalIntegrationTest < Minitest::Test
       assert_includes err.message, "𝕜"
       err = assert_raises(RbLean::TermError) { l.eval('(panic! "𝕜" : Nat)', "set_option stderrAsMessages false") }
       assert_includes err.message, "𝕜"
+      refute_includes err.message, "backtrace:"
     end
   end
 
