@@ -50,7 +50,11 @@ def describeShape (env : Environment) (n : Name) (ind : InductiveVal) (params : 
     -- Not the constructor's fields: the derived ToJson flattens parent structures like this.
     withLocalDeclD `s (mkAppN (mkConst n (ind.levelParams.map mkLevelParam)) params) fun s => do
       let fields ← (getStructureFieldsFlattened env n (includeSubobjectFields := false)).mapM fun f => do
-        field params n n f.getString! (← inferType (← mkProjection s f))
+        let j ← field params n n f.getString! (← inferType (← mkProjection s f))
+        -- Not a default that reads other fields or the type's parameters: Lean computes it only from those.
+        if let some d := getEffectiveDefaultFnForField? env n f then
+          unless (← getConstInfo d).type.isForall do return j.setObjVal! "default" (toString d)
+        return j
       return Json.mkObj [("ctor", toString (getStructureCtor env n).name.eraseMacroScopes), ("fields", Json.arr fields)]
   else
     let ctors ← ind.ctors.toArray.mapM fun c => do
@@ -123,5 +127,15 @@ def run (name : Name) : Term.TermElabM Json := do
   let e := if e.getAppFn.isConst && (← isInductive e.getAppFn.constName!) then e.getAppFn else e
   let (fields, types) ← (do return (← signature e, ← describeFrom (if e.isConst then some e.constName! else none) 0 [])).run' #[]
   return Json.mkObj (fields ++ [("types", Json.mkObj types)])
+
+-- Not `#eval toJson T.f._default`: Lean 4.36 fails to compile a closed term that names it. Its value compiles.
+-- Not fatal for a default Lean cannot run, such as a noncomputable one: its field is then required.
+unsafe def defaults (names : Array Name) : MetaM Json := do
+  Json.arr <$> names.mapM fun n => do
+    try
+      let ci ← getConstInfo n
+      let value ← instantiateValueLevelParams ci (ci.levelParams.map fun _ => levelZero)
+      return Json.arr #[← evalExpr Json (mkConst ``Json) (← mkAppM ``toJson #[value])]
+    catch _ => return Json.arr #[]
 
 end RbLeanBind

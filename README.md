@@ -147,6 +147,8 @@ end
 
 A class not assigned to a constant prints with its Lean constructor name, such as `#<data Ty.name _1="𝕜">`.
 
+A structure field with a default, such as `port : Nat := 80`, may be left out of `new`. A default that reads other fields stays required.
+
 Values map like this:
 
 | Lean | Ruby |
