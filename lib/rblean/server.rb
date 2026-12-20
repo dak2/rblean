@@ -27,24 +27,6 @@ module RbLean
     AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :AXIOMS
 
-    @registry = []
-    @registry_lock = Mutex.new
-
-    class << self
-      def register(server) = @registry_lock.synchronize { @registry << server }
-
-      def unregister(server) = @registry_lock.synchronize { @registry.delete(server) }
-
-      def close_all
-        servers = @registry_lock.synchronize { @registry.dup }
-        servers.each do |s|
-          s.close
-        rescue StandardError
-          nil
-        end
-      end
-    end
-
     def initialize(project: nil, strict: false, timeout: 60, scratch: 1, logger: nil)
       raise ArgumentError, "scratch must be at least 1" if scratch < 1
 
@@ -70,12 +52,10 @@ module RbLean
                  else
                    [toolchain.lean, "--server", *args]
                  end
-      Server.register(self)
       launch
       scratch.times { @scratch_pool.push(new_scratch_document) }
     rescue StandardError
       @process&.terminate(grace: 0, term_grace: 1)
-      Server.unregister(self)
       raise
     end
 
@@ -188,7 +168,6 @@ module RbLean
           @process.terminate(grace: 5, term_grace: 2)
         end
       end
-      Server.unregister(self)
       nil
     end
 
@@ -499,6 +478,4 @@ module RbLean
       ServerCrashed.new(process.status(timeout: 2), process.stderr_tail)
     end
   end
-
-  at_exit { Server.close_all }
 end
