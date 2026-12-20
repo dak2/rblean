@@ -83,6 +83,17 @@ class EvalIntegrationTest < Minitest::Test
       err = assert_raises(RbLean::TermError) { l.eval('(panic! "𝕜" : Nat)', "set_option stderrAsMessages false") }
       assert_includes err.message, "𝕜"
       refute_includes err.message, "backtrace:"
+      assert_match(/\APANIC at _eval: 𝕜$/, err.message)
+    end
+  end
+
+  def test_panic_in_source
+    RbLean.start(timeout: 60) do |l|
+      body = 'def f (n : Nat) : Nat := if n = 0 then panic! "𝕜" else n'
+      err = assert_raises(RbLean::TermError) { l.eval("f 0", "def g := 1\n#{body}") }
+      assert_match(/\APANIC at f 2:39: 𝕜$/, err.message)
+      err = assert_raises(RbLean::TermError) { l.eval("f 0", "import Lean\n/- 𝕜 -/ private #{body}") }
+      assert_match(/\APANIC at f 2:55: 𝕜$/, err.message)
     end
   end
 
