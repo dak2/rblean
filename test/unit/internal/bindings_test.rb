@@ -86,6 +86,12 @@ class BindingsTest < Minitest::Test
     assert_equal [@ty::Top.new, nil], @bindings.decode(["top", nil], t("Prod", t("𝕜.Ty"), t("Option", t("Nat"))))
   end
 
+  def test_subtype_as_its_value
+    type = t("Subtype", t("𝕜.Kind"))
+    assert_equal "mod", @bindings.encode(@kind::Mod.new, type)
+    assert_equal @kind::Mod.new, @bindings.decode("mod", type)
+  end
+
   def test_triple_in_lean_notation
     triple = t("Prod", t("Nat"), t("Prod", t("𝕜.Kind"), t("String")))
     json = [1, %w[mod 𝓝]]

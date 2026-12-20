@@ -17,8 +17,8 @@ module RbLean
     private_constant :SORRY_ABORT
     BIND = File.read(File.join(__dir__, "bind.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :BIND
-    FLOAT = File.read(File.join(__dir__, "float.lean"), encoding: Encoding::UTF_8).freeze
-    private_constant :FLOAT
+    PRELUDE = %w[float.lean subtype.lean].map { File.read(File.join(__dir__, it), encoding: Encoding::UTF_8) }.join("\n").freeze
+    private_constant :PRELUDE
     IDENT = /(?:«[^»]*»|[\p{L}\p{N}_'!?]+)/
     SCRATCH_MODULE = /«external:[^»]*RbLeanScratch_\d+_\d+\.lean»/
     private_constant :IDENT
@@ -291,12 +291,12 @@ module RbLean
       # Not Lean.Data.Json alone, though eval needs no more: a document whose imports change restarts its worker.
       header, body = split_header(source.to_s)
       # Not after the source: a ToJson the source derives would already hold Lean's Float instance.
-      text = "import Lean\n#{header}\n#{FLOAT}\n#{body}\n"
+      text = "import Lean\n#{header}\n#{PRELUDE}\n#{body}\n"
       # Not left to the source: with stderrAsMessages off, a panic's report would not reach the message.
       result = elaborate("#{text}#{commands}\nset_option stderrAsMessages true in #eval #{action}\n", timeout:)
       first = text.count("\n") + 1
       printed = result.messages.select { |m| m.line >= first }
-      body_line = "import Lean\n#{header}\n#{FLOAT}\n".count("\n") + 1
+      body_line = "import Lean\n#{header}\n#{PRELUDE}\n".count("\n") + 1
       errors = result.errors.select { |m| m.line < first }.map { |m| to_source(m, header, body_line) }
       error = printed.find(&:error?)
       if error

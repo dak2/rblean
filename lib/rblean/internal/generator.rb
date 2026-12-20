@@ -6,12 +6,16 @@ module RbLean
       # Not random text: a property about keys only fails when generated keys collide.
       STRINGS = ["", "a", "b", "𝕜"].freeze
       DEPTH = 100
-      private_constant :STRINGS, :DEPTH
+      SUBTYPE = "counterexample cannot take a subtype"
+      private_constant :STRINGS, :DEPTH, :SUBTYPE
 
       # Not a Lean string kept alone: shrinking needs the value's parts.
       Node = Data.define(:tree, :head, :args)
 
       def self.type(tree)
+        # Not `Subtype α`: the type needs its condition, which bind.lean leaves out.
+        raise TermError, SUBTYPE if tree["const"] == "Subtype"
+
         args = tree["args"]
         return tree["const"] if args.empty?
 
@@ -36,6 +40,8 @@ module RbLean
         when "List", "Array" then Node.new(tree, nil, Array.new(@random.rand(0..n)) { value(args[0], n / 2) })
         when "Option" then Node.new(tree, nil, @random.rand(4).zero? ? [] : [value(args[0], size)])
         when "Prod" then Node.new(tree, nil, [value(args[0], size), value(args[1], size)])
+        # Not values of the underlying type: most would fail the condition, which only Lean can check.
+        when "Subtype" then raise TermError, SUBTYPE
         else bound(tree, size)
         end
       end

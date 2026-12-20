@@ -263,6 +263,43 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_subtype
+    source = <<~LEAN
+      def pred (n : {n : Nat // n > 0}) : Nat := n.val - 1
+      def succ (n : Nat) : {n : Nat // n > 0} := ⟨n + 1, by omega⟩
+      def count (xs : List {s : String // s.length < 3}) : Nat := xs.length
+      structure 𝕜 where
+        lo : Nat
+        hi : {n : Nat // n ≥ lo}
+      def width (r : 𝕜) : Nat := r.hi.val - r.lo
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal 4, l.bind("pred", source).(5)
+      assert_equal "0 does not satisfy the subtype's condition", assert_raises(RbLean::TermError) { l.bind("pred", source).(0) }.message
+      assert_equal 4, l.bind("succ", source).(3)
+      assert_equal 2, l.bind("count", source).(%w[𝓝 ab])
+      assert_raises(RbLean::TermError) { l.bind("count", source).(["abc"]) }
+      range = l.bind("𝕜", source)
+      assert_equal 3, l.bind("width", source).(range.new(lo: 1, hi: 4))
+      assert_raises(RbLean::TermError) { l.bind("width", source).(range.new(lo: 5, hi: 4)) }
+      assert_equal 2, l.eval("(⟨2, by decide⟩ : {n : Nat // n > 0})", "")
+    end
+  end
+
+  def test_subtype_with_its_own_json
+    source = <<~LEAN
+      abbrev 𝕜 := {xs : List Nat // xs.length < 3}
+      instance : Lean.ToJson 𝕜 := ⟨fun x => .str (toString x.val)⟩
+      instance : Lean.FromJson 𝕜 := ⟨fun j => do
+        let xs : List Nat := (← j.getStr?).toList.filter Char.isDigit |>.map (·.toNat - '0'.toNat)
+        if h : xs.length < 3 then pure ⟨xs, h⟩ else throw "too long"⟩
+      def rev (x : 𝕜) : 𝕜 := ⟨x.val.reverse, by simpa using x.property⟩
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal "[2, 1]", l.bind("rev", source).("[1, 2]")
+    end
+  end
+
   def test_wrong_number_of_arguments
     RbLean.start(timeout: 60) do |l|
       gcd = l.bind("Nat.gcd", "")

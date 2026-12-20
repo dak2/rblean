@@ -130,6 +130,15 @@ class CounterexampleIntegrationTest < Minitest::Test
     end
   end
 
+  def test_subtype
+    RbLean.start(timeout: 60) do |l|
+      source = "def ok (n : {n : Nat // n > 0}) (m : Nat) : Bool := m > 0"
+      assert_equal "counterexample cannot take a subtype", assert_raises(RbLean::TermError) { l.counterexample("ok", source) { 1 } }.message
+      source = "def ok (n : Nat) (m : {n : Nat // n > 0}) : Bool := m.val > 0"
+      assert_equal "counterexample cannot take a subtype", assert_raises(RbLean::TermError) { l.counterexample("ok", source) { 1 } }.message
+    end
+  end
+
   def test_not_a_property
     RbLean.start(timeout: 60) do |l|
       error = assert_raises(RbLean::TermError) { l.counterexample("notBool", SOURCE) { |n| n } }
