@@ -5,9 +5,14 @@ module RbLean
     class Generator
       # Not random text: a property about keys only fails when generated keys collide.
       STRINGS = ["", "a", "b", "𝕜"].freeze
+      CHARS = %w[a b 𝕜].freeze
+      FIXED = { "UInt8" => 8, "UInt16" => 16, "UInt32" => 32, "UInt64" => 64, "USize" => 64,
+                "Int8" => -8, "Int16" => -16, "Int32" => -32, "Int64" => -64 }.transform_values do |bits|
+        bits.positive? ? 0..((2**bits) - 1) : -(2**(-bits - 1))..((2**(-bits - 1)) - 1)
+      end.freeze
       DEPTH = 100
       SUBTYPE = "counterexample cannot take a subtype"
-      private_constant :STRINGS, :DEPTH, :SUBTYPE
+      private_constant :STRINGS, :CHARS, :FIXED, :DEPTH, :SUBTYPE
 
       # Not a Lean string kept alone: shrinking needs the value's parts.
       Node = Data.define(:tree, :head, :args)
@@ -37,6 +42,11 @@ module RbLean
         when "Float" then Node.new(tree, @random.rand((-2 * n)..(2 * n)) / 2.0, [])
         when "Bool" then Node.new(tree, @random.rand(2).zero?, [])
         when "String" then Node.new(tree, STRINGS[@random.rand(0..[n, STRINGS.size - 1].min)], [])
+        when "Char" then Node.new(tree, CHARS[@random.rand(CHARS.size)], [])
+        when *FIXED.keys then Node.new(tree, fixed(FIXED[tree["const"]], n), [])
+        when "Fin" then Node.new(tree, @random.rand(0..[2 * n, fin_size(tree) - 1].min), [])
+        # Not `n / 2` as for List: a Vector cannot be empty, so its elements keep the size, as for Prod, to reach DEPTH.
+        when "Vector" then Node.new(tree, nil, Array.new(fin_size(tree, 1)) { value(args[0], size) })
         when "List", "Array" then Node.new(tree, nil, Array.new(@random.rand(0..n)) { value(args[0], n / 2) })
         when "Option" then Node.new(tree, nil, @random.rand(4).zero? ? [] : [value(args[0], size)])
         when "Prod" then Node.new(tree, nil, [value(args[0], size), value(args[1], size)])
@@ -49,7 +59,9 @@ module RbLean
       def lean(node)
         args = node.args.map { lean(it) }
         case node.tree["const"]
-        when "Int", "Float" then "(#{node.head} : #{node.tree["const"]})"
+        when "Int", "Float", "Fin", *FIXED.keys then "(#{node.head} : #{self.class.type(node.tree)})"
+        when "Char" then "'#{node.head.gsub(/[\\']/) { |c| "\\#{c}" }}'"
+        when "Vector" then "(#[#{args.join(", ")}].toVector : #{self.class.type(node.tree)})"
         when "Nat", "Bool" then node.head.to_s
         when "String" then "\"#{node.head.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
         when "List" then "[#{args.join(", ")}]"
@@ -64,12 +76,13 @@ module RbLean
       def shrink(node)
         head = node.head
         case node.tree["const"]
-        when "Nat", "Int" then [0, head / 2, head - (head <=> 0)].uniq.select { it.abs < head.abs }.map { node.with(head: it) }
+        when "Nat", "Int", "Fin", *FIXED.keys then [0, head / 2, head - (head <=> 0)].uniq.select { it.abs < head.abs }.map { node.with(head: it) }
         when "Float" then [0.0, head.truncate.to_f].uniq.select { it.abs < head.abs }.map { node.with(head: it) }
         when "Bool" then head ? [node.with(head: false)] : []
         when "String" then head.empty? ? [] : [node.with(head: "")]
+        when "Char" then head == CHARS[0] ? [] : [node.with(head: CHARS[0])]
         when "List", "Array", "Option" then [*fewer_args(node), *smaller_args(node)]
-        when "Prod" then smaller_args(node)
+        when "Prod", "Vector" then smaller_args(node)
         else [*same_type_args(node), *leaves(node), *smaller_args(node)].uniq
         end
       end
@@ -81,6 +94,22 @@ module RbLean
       end
 
       private
+
+      # Not only small values: a fixed width breaks at its ends, where it wraps around.
+      def fixed(range, n)
+        return range.minmax[@random.rand(2)] if @random.rand(4).zero?
+
+        @random.rand([-2 * n, range.min].max..[2 * n, range.max].min)
+      end
+
+      # Not `_`: bind.lean writes a size only when it is a number, such as the 5 in `Fin 5`.
+      def fin_size(tree, at = 0)
+        size = tree["args"][at]["const"]
+        raise TermError, "no values of #{self.class.type(tree)} can be generated" unless size.match?(/\A\d+\z/)
+        raise TermError, "#{self.class.type(tree)} has no values" if at.zero? && size == "0"
+
+        size.to_i
+      end
 
       def bound(tree, size)
         desc = @types[tree["const"]]

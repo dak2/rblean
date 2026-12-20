@@ -17,6 +17,11 @@ class GeneratorTest < Minitest::Test
     "𝕜.Loop" => { "ctors" => [
       { "name" => "next", "ctor" => "𝕜.Loop.next", "fields" => [{ "name" => "l", "type" => { "const" => "𝕜.Loop", "args" => [] } }] }
     ] },
+    "𝕜.Chain" => { "ctors" => [
+      { "name" => "next", "ctor" => "𝕜.Chain.next", "fields" => [
+        { "name" => nil, "type" => { "const" => "Vector", "args" => [{ "const" => "𝕜.Chain", "args" => [] }, { "const" => "1", "args" => [] }] } }
+      ] }
+    ] },
     "𝕜.Box" => { "ctor" => "𝕜.Box.mk", "fields" => [{ "name" => "x", "type" => { "param" => 0 } }] }
   }.freeze
 
@@ -41,14 +46,31 @@ class GeneratorTest < Minitest::Test
 
   def test_type_without_a_description
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
-    error = assert_raises(RbLean::TermError) { generator.value(t("Char"), 1) }
-    assert_equal "no values of Char can be generated", error.message
+    error = assert_raises(RbLean::TermError) { generator.value(t("Std.HashMap", t("String"), t("Nat")), 1) }
+    assert_equal "no values of Std.HashMap can be generated", error.message
+  end
+
+  def test_core_types_lean_has_no_json_for
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
+    type = t("Prod", t("UInt8"), t("Prod", t("Int8"), t("Prod", t("Fin", t("5")), t("Vector", t("Char"), t("2")))))
+    terms = 200.times.map { generator.lean(generator.value(type, 3)) }
+    vector = "\\(#\\['[ab𝕜]', '[ab𝕜]'\\]\\.toVector : \\(Vector Char 2\\)\\)"
+    terms.each { assert_match(/\A\(\(\d+ : UInt8\), \(\(-?\d+ : Int8\), \(\([0-4] : \(Fin 5\)\), #{vector}\)\)\)\z/, it) }
+    assert(terms.any? { it.include?("(255 : UInt8)") } && terms.any? { it.include?("(-128 : Int8)") })
+  end
+
+  def test_fin_without_a_size
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
+    assert_equal "no values of (Fin _) can be generated", assert_raises(RbLean::TermError) { generator.value(t("Fin", t("_")), 1) }.message
+    assert_equal "(Fin 0) has no values", assert_raises(RbLean::TermError) { generator.value(t("Fin", t("0")), 1) }.message
   end
 
   def test_type_without_finite_values
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
     error = assert_raises(RbLean::TermError) { generator.value(t("𝕜.Loop"), 1) }
     assert_equal "no finite values of 𝕜.Loop can be generated", error.message
+    error = assert_raises(RbLean::TermError) { generator.value(t("𝕜.Chain"), 1) }
+    assert_equal "no finite values of 𝕜.Chain can be generated", error.message
   end
 
   def test_type_without_constructors
