@@ -100,6 +100,8 @@ def run (name : Name) : Term.TermElabM Json := do
   let e ← Term.withoutErrToSorry <| Term.elabTerm (mkIdent name) none
   Term.synthesizeSyntheticMVarsNoPostponing
   let e ← instantiateMVars e
+  -- Not the term as elaborated: a type such as `structure Wrap {α : Type}` comes back as `@Wrap ?α`.
+  let e := if e.getAppFn.isConst && (← isInductive e.getAppFn.constName!) then e.getAppFn else e
   let (fields, types) ← (do return (← signature e, ← describeFrom (if e.isConst then some e.constName! else none) 0 [])).run' #[]
   return Json.mkObj (fields ++ [("types", Json.mkObj types)])
 

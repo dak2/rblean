@@ -223,7 +223,9 @@ class BindIntegrationTest < Minitest::Test
     LEAN
     RbLean.start(timeout: 60) do |l|
       kind = l.bind("Kind", source)
-      assert_equal kind::Mod.new, l.bind("wrap", source).(kind::Mod.new).x
+      wrapped = l.bind("wrap", source).(kind::Mod.new)
+      assert_equal kind::Mod.new, wrapped.x
+      assert_equal l.bind("Wrap", source).new(x: kind::Mod.new), wrapped
     end
   end
 
