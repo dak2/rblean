@@ -1,0 +1,43 @@
+namespace RbLeanCore
+open Lean
+
+-- Not Lean's: it has ToJson and FromJson for UInt64 and USize, but not for these. Low priority, so the source's own still win.
+def bounded (name : String) (lo hi : Int) (j : Json) : Except String Int := do
+  let k : Int ← fromJson? j
+  if lo ≤ k ∧ k ≤ hi then pure k else throw s!"{k} does not fit in {name}"
+
+instance (priority := low) : ToJson UInt8 := ⟨(toJson ·.toNat)⟩
+instance (priority := low) : FromJson UInt8 := ⟨fun j => (·.toNat.toUInt8) <$> bounded "UInt8" 0 (UInt8.size - 1) j⟩
+instance (priority := low) : ToJson UInt16 := ⟨(toJson ·.toNat)⟩
+instance (priority := low) : FromJson UInt16 := ⟨fun j => (·.toNat.toUInt16) <$> bounded "UInt16" 0 (UInt16.size - 1) j⟩
+instance (priority := low) : ToJson UInt32 := ⟨(toJson ·.toNat)⟩
+instance (priority := low) : FromJson UInt32 := ⟨fun j => (·.toNat.toUInt32) <$> bounded "UInt32" 0 (UInt32.size - 1) j⟩
+instance (priority := low) : ToJson Int8 := ⟨(toJson ·.toInt)⟩
+instance (priority := low) : FromJson Int8 := ⟨fun j => (Int8.ofInt ·) <$> bounded "Int8" Int8.minValue.toInt Int8.maxValue.toInt j⟩
+instance (priority := low) : ToJson Int16 := ⟨(toJson ·.toInt)⟩
+instance (priority := low) : FromJson Int16 := ⟨fun j => (Int16.ofInt ·) <$> bounded "Int16" Int16.minValue.toInt Int16.maxValue.toInt j⟩
+instance (priority := low) : ToJson Int32 := ⟨(toJson ·.toInt)⟩
+instance (priority := low) : FromJson Int32 := ⟨fun j => (Int32.ofInt ·) <$> bounded "Int32" Int32.minValue.toInt Int32.maxValue.toInt j⟩
+instance (priority := low) : ToJson Int64 := ⟨(toJson ·.toInt)⟩
+instance (priority := low) : FromJson Int64 := ⟨fun j => (Int64.ofInt ·) <$> bounded "Int64" Int64.minValue.toInt Int64.maxValue.toInt j⟩
+
+instance (priority := low) : ToJson (Fin n) := ⟨(toJson ·.val)⟩
+instance (priority := low) : FromJson (Fin n) where
+  fromJson? j := do
+    let k : Nat ← fromJson? j
+    if h : k < n then pure ⟨k, h⟩ else throw s!"{k} is not below {n}"
+
+-- Not a number: a Ruby character is a String.
+instance (priority := low) : ToJson Char := ⟨(.str ·.toString)⟩
+instance (priority := low) : FromJson Char where
+  fromJson? j := do
+    let s ← j.getStr?
+    if s.length == 1 then pure s.front else throw s!"{j.compress} is not one character"
+
+instance (priority := low) {α : Type u} [ToJson α] : ToJson (Vector α n) := ⟨(toJson ·.toArray)⟩
+instance (priority := low) {α : Type u} [FromJson α] : FromJson (Vector α n) where
+  fromJson? j := do
+    let a : Array α ← fromJson? j
+    if h : a.size = n then pure ⟨a, h⟩ else throw s!"expected {n} elements, got {a.size}"
+
+end RbLeanCore

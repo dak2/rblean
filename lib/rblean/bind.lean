@@ -20,9 +20,14 @@ partial def tree (params : Array Expr) (e : Expr) : StateRefT (Array Name) MetaM
     return Json.mkObj [("const", "Subtype"), ("args", Json.arr #[← tree params e.appFn!.appArg!]), ("json", own)]
   let .const n _ := e.getAppFn | throwError "{e} cannot be passed as JSON"
   let infos := (← getFunInfoNArgs e.getAppFn e.getAppArgs.size).paramInfo
+  let hole := Json.mkObj [("const", "_"), ("args", Json.arr #[])]
   -- Not the instance itself, such as `instDecidableEqString`: Lean finds it again from `_`.
-  let args ← e.getAppArgs.mapIdxM fun i a =>
-    if infos[i]?.any (·.isInstImplicit) then pure (Json.mkObj [("const", "_"), ("args", Json.arr #[])]) else tree params a
+  let args ← e.getAppArgs.mapIdxM fun i a => do
+    if infos[i]?.any (·.isInstImplicit) then return hole
+    if ← isType a then return ← tree params a
+    -- Not `_` for a value Ruby can write, such as the 5 in `Fin 5`: counterexample builds values with no function to infer it from.
+    if let some k ← getNatValue? a then return Json.mkObj [("const", toString k), ("args", Json.arr #[])]
+    try tree params a catch _ => pure hole
   if (← isInductive n) && !(← isCore n) && !(← get).contains n then
     modify (·.push n)
   let fields : List (String × Json) := [("const", toString n), ("args", Json.arr args)]

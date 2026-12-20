@@ -151,11 +151,13 @@ Values map like this:
 
 | Lean | Ruby |
 | --- | --- |
-| `Nat`, `Int` | `Integer` |
+| `Nat`, `Int`, `Fin n`, `UInt8`–`UInt64`, `Int8`–`Int64` | `Integer`, checked against the type's range |
 | `Float` | `Float`, `NaN` and `Infinity` included |
 | `String` | `String` |
+| `Char` | a `String` of one character |
 | `Bool` | `true`, `false` |
 | `List α`, `Array α` | `Array` |
+| `Vector α n` | `Array` of `n` elements |
 | `Option α` | the value, or `nil` for `none` |
 | `α × β × γ` | `[a, b, c]` |
 | `{x : α // p x}` | the value of `α`; Lean checks `p` when it decodes it, so `p` must be decidable |
@@ -169,7 +171,7 @@ Values map like this:
 - a type with its own `ToJson` and `FromJson`: pass its JSON instead
 - a type with a proof field, such as `ok : lo ≤ hi`: Lean cannot derive its `ToJson` and `FromJson`, so give it its own
 - a polymorphic function, or one with an implicit argument or instance Lean cannot find
-- a type without `ToJson` or `FromJson`, such as `Char`, when the function is called
+- a type without `ToJson` or `FromJson`, such as `Except ε α`, when the function is called
 
 Calling a bound function raises `TermError` when Lean rejects a value, `SourceError` when an error in the source keeps the function from running, and `ArgumentError` for a wrong number of arguments or a `Data` value bound on another source.
 

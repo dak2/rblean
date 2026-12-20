@@ -17,7 +17,7 @@ module RbLean
     private_constant :SORRY_ABORT
     BIND = File.read(File.join(__dir__, "bind.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :BIND
-    PRELUDE = %w[float.lean subtype.lean].map { File.read(File.join(__dir__, it), encoding: Encoding::UTF_8) }.join("\n").freeze
+    PRELUDE = %w[float.lean subtype.lean core.lean].map { File.read(File.join(__dir__, it), encoding: Encoding::UTF_8) }.join("\n").freeze
     private_constant :PRELUDE
     IDENT = /(?:«[^»]*»|[\p{L}\p{N}_'!?]+)/
     SCRATCH_MODULE = /«external:[^»]*RbLeanScratch_\d+_\d+\.lean»/

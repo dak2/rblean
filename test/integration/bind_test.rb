@@ -263,6 +263,28 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_core_types_lean_has_no_json_for
+    source = <<~LEAN
+      def inc (a : UInt8) (b : Int8) (c : Fin 5) : UInt8 × Int8 × Fin 5 := (a + 1, b - 1, c + 1)
+      def up (c : Char) : Char := c.toUpper
+      def rev (v : Vector Nat 3) : Vector Nat 3 := v.reverse
+      structure 𝕜 (n : Nat) where
+        cs : Vector Char n
+      def first (k : 𝕜 2) : Char := k.cs[0]
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal [0, 127, 0], l.bind("inc", source).(255, -128, 4)
+      assert_equal "256 does not fit in UInt8", assert_raises(RbLean::TermError) { l.bind("inc", source).(256, 0, 0) }.message
+      assert_equal "-129 does not fit in Int8", assert_raises(RbLean::TermError) { l.bind("inc", source).(0, -129, 0) }.message
+      assert_equal "5 is not below 5", assert_raises(RbLean::TermError) { l.bind("inc", source).(0, 0, 5) }.message
+      assert_equal "𝕜", l.bind("up", source).("𝕜")
+      assert_equal "\"ab\" is not one character", assert_raises(RbLean::TermError) { l.bind("up", source).("ab") }.message
+      assert_equal [3, 2, 1], l.bind("rev", source).([1, 2, 3])
+      assert_equal "expected 3 elements, got 1", assert_raises(RbLean::TermError) { l.bind("rev", source).([1]) }.message
+      assert_equal "x", l.bind("first", source).(l.bind("𝕜", source).new(cs: %w[x y]))
+    end
+  end
+
   def test_subtype
     source = <<~LEAN
       def pred (n : {n : Nat // n > 0}) : Nat := n.val - 1

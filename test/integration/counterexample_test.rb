@@ -130,6 +130,20 @@ class CounterexampleIntegrationTest < Minitest::Test
     end
   end
 
+  def test_type_with_value_parameters
+    source = <<~LEAN
+      structure 𝕜 (b : Bool) where
+        value : Nat
+      def same (k : 𝕜 true) (r : Nat) : Bool := r == k.value
+      def below (n : Nat) (r : Fin 5) : Bool := r.val < 5
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_nil l.counterexample("same", source, &:value)
+      refute_nil l.counterexample("same", source) { |k| k.value + 1 }
+      assert_nil l.counterexample("below", source) { |n| n % 5 }
+    end
+  end
+
   def test_subtype
     RbLean.start(timeout: 60) do |l|
       source = "def ok (n : {n : Nat // n > 0}) (m : Nat) : Bool := m > 0"
