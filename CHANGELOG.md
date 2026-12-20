@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.9.0](https://github.com/dak2/rblean/compare/v0.8.0...v0.9.0) (2026-12-20)
+
+
+### Features
+
+* find a counterexample to a Lean property in Ruby code ([#99](https://github.com/dak2/rblean/issues/99)) ([87219c4](https://github.com/dak2/rblean/commit/87219c473d59148d956a855d0119d2b8fab9705c))
+* shrink counterexamples ([#102](https://github.com/dak2/rblean/issues/102)) ([d4f4e0f](https://github.com/dak2/rblean/commit/d4f4e0fee6d8c29d6cff35d85192e0ef0ae2b9cd))
+
+
+### Bug Fixes
+
+* accept imports in declaration_axioms ([#104](https://github.com/dak2/rblean/issues/104)) ([125cbd5](https://github.com/dak2/rblean/commit/125cbd5bc7ceda802fbcbc31305bd3465715b911))
+* generate values of types with instance arguments ([#103](https://github.com/dak2/rblean/issues/103)) ([8632ee2](https://github.com/dak2/rblean/commit/8632ee219d0c29ee0648ec7367282c685c285702))
+* name the proof field when bind cannot derive a type's JSON ([#100](https://github.com/dak2/rblean/issues/100)) ([4003b35](https://github.com/dak2/rblean/commit/4003b35fc6211ea5a428137f32f7bc6616ce2fe6))
+
 ## [0.8.0](https://github.com/dak2/rblean/compare/v0.7.2...v0.8.0) (2026-12-13)
 
 
