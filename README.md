@@ -68,7 +68,7 @@ RbLean.start do |lean|
 end
 ```
 
-An `example` declares nothing, so it has no entry in the hash.
+An `example` declares nothing, so it has no entry of its own. Any `example` that uses `sorry` adds `"example" => ["sorryAx"]`.
 
 ### Read the goals of a proof
 
