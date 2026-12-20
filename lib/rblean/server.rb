@@ -20,6 +20,7 @@ module RbLean
     FLOAT = File.read(File.join(__dir__, "float.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :FLOAT
     IDENT = /(?:«[^»]*»|[\p{L}\p{N}_'!?]+)/
+    SCRATCH_MODULE = /«external:[^»]*RbLeanScratch_\d+_\d+\.lean»/
     private_constant :IDENT
     SHRINK_CASES = 100
     SHRINK_ROUNDS = 50
@@ -302,7 +303,7 @@ module RbLean
         # Not TermError: Lean puts sorry in place of what the source failed to elaborate, so the term only reports sorry.
         raise SourceError, errors if error.text.include?(SORRY_ABORT) && !errors.empty?
 
-        raise TermError, error.text
+        raise TermError, panic_in_source(error.text, header, body_line, first)
       end
 
       output = printed.find(&:info?)&.text
@@ -311,7 +312,7 @@ module RbLean
         raise SourceError.new(errors, errors.empty? ? "Lean stopped before the #eval" : nil)
       end
       # Not parsed unless it is only one line: #eval puts stderr, such as a panic's report, in the same message.
-      raise TermError, output unless output.count("\n") == 1
+      raise TermError, panic_in_source(output, header, body_line, first) unless output.count("\n") == 1
 
       output
     end
@@ -361,18 +362,31 @@ module RbLean
     end
 
     def to_source(message, header, body_line)
-      last = header.count("\n") + 2
-      width = header.split("\n", -1).last.to_s.length
-      map = lambda do |pos|
-        if pos.line >= body_line
-          # Not the column as is on the body's first line: in the source it follows the header's last line.
-          Position.new(pos.line - body_line + last - 1, pos.line == body_line ? pos.column + width : pos.column)
-        elsif pos.line.between?(2, last) then pos.with(line: pos.line - 1)
-        else
-          Position.new(1, 0)
-        end
-      end
+      map = ->(pos) { source_position(pos, header, body_line) }
       message.with(span: Span.new(map.(message.span.start), map.(message.span.stop)))
+    end
+
+    def source_position(pos, header, body_line)
+      last = header.count("\n") + 2
+      if pos.line >= body_line
+        # Not the column as is on the body's first line: in the source it follows the header's last line.
+        width = header.split("\n", -1).last.to_s.length
+        Position.new(pos.line - body_line + last - 1, pos.line == body_line ? pos.column + width : pos.column)
+      elsif pos.line.between?(2, last) then pos.with(line: pos.line - 1)
+      else
+        Position.new(1, 0)
+      end
+    end
+
+    # Not Lean's text as is: a panic names RbLean's scratch file and its line, which the caller never wrote.
+    def panic_in_source(text, header, body_line, first)
+      text.gsub(/ #{SCRATCH_MODULE}:(\d+):(\d+)/o) do
+        line = Regexp.last_match(1).to_i
+        next "" unless line.between?(body_line, first - 1)
+
+        pos = source_position(Position.new(line, Regexp.last_match(2).to_i), header, body_line)
+        " #{pos.line}:#{pos.column}"
+      end.gsub(/_private\.#{SCRATCH_MODULE}\.0\./o, "")
     end
 
     def lean_string(text) = "\"#{text.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
