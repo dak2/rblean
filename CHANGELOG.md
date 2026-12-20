@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.10.0](https://github.com/dak2/rblean/compare/v0.9.0...v0.10.0) (2026-12-20)
+
+
+### Features
+
+* decide a bound function's proof arguments in Lean ([#114](https://github.com/dak2/rblean/issues/114)) ([e11d091](https://github.com/dak2/rblean/commit/e11d091762254c878f7e91b5cbf7463e409df027))
+* generate fixed-width integers, Fin, Char and Vector in counterexample ([#113](https://github.com/dak2/rblean/issues/113)) ([e0a3ac2](https://github.com/dak2/rblean/commit/e0a3ac254c12bfef4ef573ab1f7fefc30a0f1645))
+* let structure fields with defaults be left out of new ([#115](https://github.com/dak2/rblean/issues/115)) ([ed0399c](https://github.com/dak2/rblean/commit/ed0399c6cefb58ff23acc65e9cd117bfbe975ce1))
+* pass core types Lean has no JSON for through bind ([#112](https://github.com/dak2/rblean/issues/112)) ([2b3a554](https://github.com/dak2/rblean/commit/2b3a554409a710459a4a5d8239f318ab3d05bacc))
+* pass subtype values through bind ([#111](https://github.com/dak2/rblean/issues/111)) ([96defeb](https://github.com/dak2/rblean/commit/96defeb1fb3f25f950df33f021befbdbe7ec3478))
+
+
+### Bug Fixes
+
+* bind types whose parameters are implicit ([#108](https://github.com/dak2/rblean/issues/108)) ([45afd60](https://github.com/dak2/rblean/commit/45afd60a125d5b6e1c30deaeab9f6d2d84fd32f1))
+* keep servers open until the process ends ([#105](https://github.com/dak2/rblean/issues/105)) ([8858ea2](https://github.com/dak2/rblean/commit/8858ea2b116e0c09304db75b211adeebb82ca4e7))
+* leave the backtrace out of a panic's TermError ([#109](https://github.com/dak2/rblean/issues/109)) ([7e16bc3](https://github.com/dak2/rblean/commit/7e16bc3773db8cee883d8fef3e5a1be83c938cad))
+* point a panic's TermError at the line in the source ([#110](https://github.com/dak2/rblean/issues/110)) ([65d7445](https://github.com/dak2/rblean/commit/65d74456a9c214fb13dac2b4d70dd204807b2c62))
+
 ## [0.9.0](https://github.com/dak2/rblean/compare/v0.8.0...v0.9.0) (2026-12-20)
 
 
