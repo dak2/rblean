@@ -27,32 +27,53 @@ class GeneratorTest < Minitest::Test
   def test_term_is_lean_syntax
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
     100.times do
-      term = generator.term(t("Prod", t("List", t("Option", t("Int"))), t("𝕜.Box", t("String"))), 3)
+      term = generator.lean(generator.value(t("Prod", t("List", t("Option", t("Int"))), t("𝕜.Box", t("String"))), 3))
       assert_match(/\A\(\[.*\], \(\{ «x» := "(|a|b|𝕜)" \} : \(𝕜\.Box String\)\)\)\z/, term)
     end
   end
 
   def test_recursive_type_stops_when_the_size_runs_out
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
-    assert_equal "𝕜.Tree.leaf", generator.term(t("𝕜.Tree"), 0)
-    assert(100.times.map { generator.term(t("𝕜.Tree"), 3) }.any? { it.include?("node") })
+    assert_equal "𝕜.Tree.leaf", generator.lean(generator.value(t("𝕜.Tree"), 0))
+    assert(100.times.map { generator.lean(generator.value(t("𝕜.Tree"), 3)) }.any? { it.include?("node") })
   end
 
   def test_type_without_a_description
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
-    error = assert_raises(RbLean::TermError) { generator.term(t("Char"), 1) }
+    error = assert_raises(RbLean::TermError) { generator.value(t("Char"), 1) }
     assert_equal "no values of Char can be generated", error.message
   end
 
   def test_type_without_finite_values
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
-    error = assert_raises(RbLean::TermError) { generator.term(t("𝕜.Loop"), 1) }
+    error = assert_raises(RbLean::TermError) { generator.value(t("𝕜.Loop"), 1) }
     assert_equal "no finite values of 𝕜.Loop can be generated", error.message
   end
 
   def test_type_without_constructors
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
-    error = assert_raises(RbLean::TermError) { generator.term(t("𝕜.Void"), 1) }
+    error = assert_raises(RbLean::TermError) { generator.value(t("𝕜.Void"), 1) }
     assert_equal "𝕜.Void has no values", error.message
+  end
+
+  def test_shrink
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
+    node = ->(tree, head, *args) { RbLean::Internal::Generator::Node.new(tree, head, args) }
+    shrunk = ->(n) { generator.shrink(n).map { generator.lean(it) } }
+    assert_equal %w[0 3 5], shrunk.(node.(t("Nat"), 6))
+    assert_equal ["(0 : Int)", "(-1 : Int)"], shrunk.(node.(t("Int"), -2))
+    assert_equal [], shrunk.(node.(t("Nat"), 0))
+    list = node.(t("List", t("Nat")), nil, node.(t("Nat"), 1), node.(t("Nat"), 0))
+    assert_equal ["[]", "[0]", "[1]", "[0, 0]"], shrunk.(list)
+    leaf = node.(t("𝕜.Tree"), "𝕜.Tree.leaf")
+    tree = node.(t("𝕜.Tree"), "𝕜.Tree.node", leaf, node.(t("𝕜.Tree"), "𝕜.Tree.node", leaf, leaf))
+    assert_equal ["𝕜.Tree.leaf", "(𝕜.Tree.node 𝕜.Tree.leaf 𝕜.Tree.leaf)"], shrunk.(tree)
+  end
+
+  def test_shrink_case_takes_turns_between_inputs
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
+    nat = ->(n) { RbLean::Internal::Generator::Node.new(t("Nat"), n, []) }
+    cases = generator.shrink_case([nat.(6), nat.(2)]).map { |c| c.map(&:head) }
+    assert_equal [[0, 2], [6, 0], [3, 2], [6, 1], [5, 2]], cases
   end
 end
