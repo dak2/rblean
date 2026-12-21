@@ -22,7 +22,11 @@ class GeneratorTest < Minitest::Test
         { "name" => nil, "type" => { "const" => "Vector", "args" => [{ "const" => "𝕜.Chain", "args" => [] }, { "const" => "1", "args" => [] }] } }
       ] }
     ] },
-    "𝕜.Box" => { "ctor" => "𝕜.Box.mk", "fields" => [{ "name" => "x", "type" => { "param" => 0 } }] }
+    "𝕜.Box" => { "ctor" => "𝕜.Box.mk", "fields" => [{ "name" => "x", "type" => { "param" => 0 } }] },
+    "𝕜.Pos" => { "ctor" => "𝕜.Pos.mk", "fields" => [
+      { "name" => "n", "type" => { "const" => "Subtype", "args" => [{ "const" => "Nat", "args" => [] }] } },
+      { "name" => "k", "type" => { "const" => "Nat", "args" => [] } }
+    ] }
   }.freeze
 
   def test_type
@@ -42,6 +46,16 @@ class GeneratorTest < Minitest::Test
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
     assert_equal "𝕜.Tree.leaf", generator.lean(generator.value(t("𝕜.Tree"), 0))
     assert(100.times.map { generator.lean(generator.value(t("𝕜.Tree"), 3)) }.any? { it.include?("node") })
+  end
+
+  def test_subtype_field
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
+    assert generator.subtype?(t("List", t("𝕜.Pos")))
+    refute generator.subtype?(t("𝕜.Tree"))
+    term = generator.lean(generator.value(t("𝕜.Pos"), 3))
+    assert_match(/\A\(\{ «n» := \(← RbLeanSubtype\.recast \(\d+ : Nat\)\), «k» := \d+ \} : 𝕜\.Pos\)\z/, term)
+    # Not recast: a subtype as a type argument is written as its underlying type, and Lean checks it when it decodes the value.
+    assert_match(/\A\(\{ «x» := \d+ \} : \(𝕜\.Box Nat\)\)\z/, generator.lean(generator.value(t("𝕜.Box", t("Subtype", t("Nat"))), 3)))
   end
 
   def test_type_without_a_description

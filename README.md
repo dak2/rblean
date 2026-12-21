@@ -198,7 +198,7 @@ RbLean.start do |lean|
 end
 ```
 
-A proof argument, such as `(h : i < xs.length)`, is a precondition: the block gets only the other inputs, and cases where Lean decides it does not hold are skipped. A subtype, such as `{n : Nat // n > 0}`, works the same way: values are generated from the underlying type and those outside the condition are skipped. It raises `TermError` when no generated inputs satisfy them, and for a subtype with its own JSON or one inside a structure's field.
+A proof argument, such as `(h : i < xs.length)`, is a precondition: the block gets only the other inputs, and cases where Lean decides it does not hold are skipped. A subtype, such as `{n : Nat // n > 0}`, works the same way, also as a structure's field: values are generated from the underlying type and those outside the condition are skipped. It raises `TermError` when no generated inputs satisfy them, and for a subtype with its own JSON.
 
 ### Use a Lake project
 
