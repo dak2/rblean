@@ -53,6 +53,9 @@ module RbLean
         in ["Std.HashMap", Hash] unless type["json"] then value.map { |k, v| [encode(k, args[0]), encode(v, args[1])] }
         # Not an error from Ruby: one raises there, so a value is always `.ok`.
         in ["Except", _] unless type["json"] then { "ok" => encode(value, args[1]) }
+        in ["Sum", [:inl | :inr => side, v]] unless type["json"] then { side.to_s => encode(v, args[side == :inl ? 0 : 1]) }
+        in ["Sum", _] unless type["json"]
+          raise ArgumentError, "#{value.inspect} is not [:inl, value] or [:inr, value]"
         # Not only the nested pairs Lean's ToJson writes: `(a, b, c)` is `(a, (b, c))` in Lean, so both are taken.
         in ["Prod", [a, *rest]] if rest.size > 1 && args[1]["const"] == "Prod"
           [encode(a, args[0]), encode(rest, args[1])]
@@ -78,6 +81,10 @@ module RbLean
         when "Subtype" then type["json"] ? json : decode(json, args[0])
         when "Std.HashMap" then type["json"] ? json : json.to_h { |k, v| [decode(k, args[0]), decode(v, args[1])] }
         when "Except" then type["json"] ? json : decode_except(json, args)
+        when "Sum"
+          return json if type["json"]
+
+          json.key?("inl") ? [:inl, decode(json["inl"], args[0])] : [:inr, decode(json["inr"], args[1])]
         when "Float" then NON_FINITE.fetch(json, json)
         when "Prod"
           rest = decode(json[1], args[1])

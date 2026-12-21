@@ -61,4 +61,16 @@ instance (priority := low) instExceptFromJson {ε α : Type u} [FromJson ε] [Fr
     | _, .ok e => return .error (← (fromJson? e : Except String ε))
     | _, _ => throw s!"{j.compress} has neither ok nor error"
 
+-- Not a bare value: `.inl` and `.inr` may hold the same type, so the JSON names the side.
+instance (priority := low) instSumToJson {α β : Type u} [ToJson α] [ToJson β] : ToJson (α ⊕ β) where
+  toJson
+    | .inl a => Json.mkObj [("inl", toJson a)]
+    | .inr b => Json.mkObj [("inr", toJson b)]
+instance (priority := low) instSumFromJson {α β : Type u} [FromJson α] [FromJson β] : FromJson (α ⊕ β) where
+  fromJson? j :=
+    match j.getObjVal? "inl", j.getObjVal? "inr" with
+    | .ok a, _ => return .inl (← (fromJson? a : Except String α))
+    | _, .ok b => return .inr (← (fromJson? b : Except String β))
+    | _, _ => throw s!"{j.compress} has neither inl nor inr"
+
 end RbLeanCore
