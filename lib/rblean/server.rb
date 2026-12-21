@@ -24,7 +24,8 @@ module RbLean
     private_constant :IDENT
     SHRINK_CASES = 100
     SHRINK_ROUNDS = 50
-    private_constant :SHRINK_CASES, :SHRINK_ROUNDS
+    DISCARD_ROUNDS = 10
+    private_constant :SHRINK_CASES, :SHRINK_ROUNDS, :DISCARD_ROUNDS
     AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :AXIOMS
 
@@ -110,13 +111,7 @@ module RbLean
           "IO.ofExcept (Lean.Json.parse #{lean_string(json)} >>= Lean.fromJson?)"
         end.each
         lets = params.each_index.filter_map { |i| "let x#{i} ← #{values.next}" unless params[i].key?("proof") }
-        refs = params.each_index.map { |i| params[i].key?("proof") ? "h#{i}" : "x#{i}" }
-        # Not `by decide`: the arguments are known only when the term runs, so `dite` decides each proposition then.
-        call = params.each_with_index.reverse_each.reduce("pure (#{["f", *refs].join(" ")})") do |inner, (type, i)|
-          next inner unless type.key?("proof")
-
-          "(dite _ (fun h#{i} => #{inner}) (fun _ => throw (IO.userError #{lean_string("#{type["proof"]} does not hold")})))"
-        end
+        call = premised(params, ->(type) { "throw (IO.userError #{lean_string("#{type["proof"]} does not hold")})" }) { "pure #{it}" }
         # Not the name in the call: a local such as `x0` would shadow a function of that name.
         action = ["do", "let f := #{name}", *lets, "IO.println (RbLeanFloat.render (Lean.toJson (← #{call})))"].join("\n  ")
         json = timed(name.to_s) { evaluate(source, action, timeout:, commands: bindings.derived) }
@@ -126,14 +121,28 @@ module RbLean
 
     def counterexample(name, source, count: 100, random: Random.new, timeout: nil, &block)
       bindings, info = describe(name, source, "counterexample", timeout)
-      *inputs, output = info["params"]
-      raise TermError, "#{name} is not a function that returns Bool" unless output && info["result"]["const"] == "Bool"
-      raise TermError, "#{name} takes a proof, which counterexample cannot generate" if info["params"].any? { it.key?("proof") }
+      params = info["params"]
+      output = params.last
+      raise TermError, "#{name} is not a function that returns Bool" unless output && !output.key?("proof") && info["result"]["const"] == "Bool"
 
+      inputs = params[...-1].reject { it.key?("proof") }
       generator = Internal::Generator.new(info["types"], random)
-      check = ->(cases, &b) { first_failure(name, source, bindings, info["params"], generator, cases, timeout, &b) }
-      # Not count cases with no inputs: they would all be the same one.
-      found = check.(inputs.empty? ? [[]] : Array.new(count) { |i| inputs.map { generator.value(it, 1 + (i * 5 / count)) } }, &block)
+      check = ->(cases, &b) { first_failure(name, source, bindings, params, cases, timeout, &b) }
+      found = nil
+      tested = 0
+      # Not one batch: a case whose proof arguments do not hold is dropped, so more batches make up for it.
+      DISCARD_ROUNDS.times do
+        break if found || tested >= count
+
+        # Not count cases with no inputs: they would all be the same one.
+        batch = inputs.empty? ? [[]] : Array.new(count) { |i| inputs.map { generator.value(it, 1 + (i * 5 / count)) } }
+        holding = holding(source, bindings, name, params, generator, batch, timeout)
+        tested += holding.size
+        found = check.(holding, &block) unless holding.empty?
+        break if inputs.empty?
+      end
+      raise TermError, "no generated inputs satisfy #{params.filter_map { it["proof"] }.join(", ")}" if tested.zero?
+
       # Not lost when the block raises on a smaller value: the counterexample found so far still holds.
       guarded = lambda do |*values|
         block.(*values)
@@ -144,8 +153,8 @@ module RbLean
       SHRINK_ROUNDS.times do
         break unless found
 
-        cases = generator.shrink_case(found[0])
-        smaller = cases.empty? ? nil : catch(:raised) { check.(cases.first(SHRINK_CASES), &guarded) }
+        cases = holding(source, bindings, name, params, generator, generator.shrink_case(found[0]).first(SHRINK_CASES), timeout)
+        smaller = cases.empty? ? nil : catch(:raised) { check.(cases, &guarded) }
         break unless smaller
 
         found = smaller
@@ -214,39 +223,62 @@ module RbLean
       end
     end
 
-    def first_failure(name, source, bindings, params, generator, cases, timeout)
-      *inputs, output = params
-      rows = generate(source, bindings, inputs, generator, cases, timeout)
+    def first_failure(name, source, bindings, params, holding, timeout)
+      inputs = params[...-1].reject { it.key?("proof") }
+      output = params.last
       # Not the values the block got: it may change them in place, and Lean must judge the ones it was given.
-      snapshot = JSON.generate(rows, max_nesting: MAX_NESTING)
-      results = rows.map { |row| yield(*decode_row(bindings, row, inputs)) }
+      snapshot = JSON.generate(holding.map(&:last), max_nesting: MAX_NESTING)
+      results = holding.map { |_, row| yield(*decode_row(bindings, row, inputs)) }
       rows = JSON.parse(snapshot, max_nesting: MAX_NESTING)
       # Not one call per case: each call elaborates the whole source again.
-      tuple = params.reverse.reduce { |acc, t| { "const" => "Prod", "args" => [t, acc] } }
+      tuple = [*inputs, output].reverse.reduce { |acc, t| { "const" => "Prod", "args" => [t, acc] } }
       # Not the flat `[*args, r]`: a property with no inputs has a bare result, not a pair.
       pairs = rows.zip(results).map { |row, r| [*row, bindings.encode(r, output)].reverse.reduce { |acc, v| [v, acc] } }
-      vars = (0...params.size).map { |i| "x#{i}" }
-      parsed = "(← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(pairs, max_nesting: MAX_NESTING))} >>= " \
-               "Lean.fromJson? : Except String (List #{Internal::Generator.type(tuple)})))"
-      json = timed("counterexample") do
-        evaluate(source, "do IO.println (Lean.toJson (#{parsed}.map fun (#{vars.join(", ")}) => #{name} #{vars.join(" ")})).compress",
-                 timeout:, commands: bindings.derived)
-      end
+      vars = params.each_index.reject { params[it].key?("proof") }.map { "x#{it}" }
+      # Not `false` for a proof argument that does not hold: holding has already dropped those cases.
+      call = premised(params, ->(_) { "true" }) { it }
+      action = ["do", "let f := #{name}",
+                "let rows ← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(pairs, max_nesting: MAX_NESTING))} >>= " \
+                "Lean.fromJson? : Except String (List #{Internal::Generator.type(tuple)}))",
+                "IO.println (Lean.toJson (rows.map fun (#{vars.join(", ")}) => #{call})).compress"].join("\n  ")
+      json = timed("counterexample") { evaluate(source, action, timeout:, commands: bindings.derived) }
       i = JSON.parse(json).index(false)
-      i && [cases[i], decode_row(bindings, rows[i], inputs), results[i]]
+      i && [holding[i][0], decode_row(bindings, rows[i], inputs), results[i]]
     end
 
     # Not values built in Ruby: a type with its own FromJson has a JSON that only Lean can make.
-    def generate(source, bindings, types, generator, cases, timeout)
-      # Not asked of Lean: `[[]]` leaves the element type unknown.
-      return cases if types.empty?
+    # Not every case: the property says nothing about inputs its proof arguments rule out.
+    def holding(source, bindings, name, params, generator, cases, timeout)
+      inputs = params[...-1].reject { it.key?("proof") }
+      # Not asked of Lean: no proof argument can rule out the one case with no inputs.
+      return cases.map { [it, []] } if inputs.empty? && params.none? { it.key?("proof") }
 
+      indexes = params[...-1].each_index.reject { params[it].key?("proof") }
+      # Not a check per case: Lean would elaborate the `dite` and find its Decidable again for each one.
+      tuple = inputs.empty? ? "Unit" : Internal::Generator.type(inputs.reverse.reduce { |acc, t| { "const" => "Prod", "args" => [t, acc] } })
+      pattern = indexes.empty? ? "_" : "(#{indexes.map { "y#{it}" }.join(", ")})"
+      # Not the generated values: the block and the property get them back through FromJson, which may differ, so Lean checks those.
+      decoded = indexes.zip(inputs).map { |i, t| "let x#{i} ← (Lean.fromJson? (Lean.toJson y#{i}) : Except String #{Internal::Generator.type(t)})" }
+      check = premised(params[...-1], ->(_) { "false" }) { "(fun _ => true) #{it}" }
+      keep = "pure (if #{check} then some ([#{indexes.map { "Lean.toJson y#{it}" }.join(", ")}] : List Lean.Json) else none)"
+      keep = "do #{[*decoded, keep].join("; ")}" unless decoded.empty?
       cases.each_slice(100).flat_map do |chunk|
-        list = chunk.map { |c| "[#{c.zip(types).map { |n, t| "Lean.toJson (#{generator.lean(n)} : #{Internal::Generator.type(t)})" }.join(", ")}]" }
-        json = timed("counterexample") do
-          evaluate(source, "IO.println (RbLeanFloat.render (Lean.toJson [#{list.join(", ")}]))", timeout:, commands: bindings.derived)
-        end
-        JSON.parse(json, max_nesting: MAX_NESTING)
+        list = chunk.map { |c| c.empty? ? "()" : "(#{c.map { generator.lean(it) }.join(", ")})" }
+        action = ["do", "let f := #{name}", "let rows : List #{tuple} := [#{list.join(", ")}]",
+                  "let kept ← IO.ofExcept (rows.mapM fun (#{pattern} : #{tuple}) => #{keep} : Except String (List (Option (List Lean.Json))))",
+                  "IO.println (RbLeanFloat.render (Lean.toJson kept))"].join("\n  ")
+        json = timed("counterexample") { evaluate(source, action, timeout:, commands: bindings.derived) }
+        chunk.zip(JSON.parse(json, max_nesting: MAX_NESTING)).select(&:last)
+      end
+    end
+
+    # Not `by decide`: the arguments are known only when the term runs, so `dite` decides each proposition then.
+    def premised(params, otherwise)
+      refs = params.each_index.map { params[it].key?("proof") ? "h#{it}" : "x#{it}" }
+      params.each_with_index.reverse_each.reduce(yield("(f #{refs.join(" ")})")) do |inner, (type, i)|
+        next inner unless type.key?("proof")
+
+        "(dite _ (fun h#{i} => #{inner}) (fun _ => #{otherwise.(type)}))"
       end
     end
 

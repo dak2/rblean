@@ -193,7 +193,7 @@ RbLean.start do |lean|
 end
 ```
 
-It raises `TermError` for a property that takes a subtype, such as `{n : Nat // n > 0}`, or a proof, as it cannot generate values that satisfy the condition.
+A proof argument, such as `(h : i < xs.length)`, is a precondition: the block gets only the other inputs, and cases where Lean decides it does not hold are skipped. It raises `TermError` when no generated inputs satisfy it, and for a property that takes a subtype, such as `{n : Nat // n > 0}`.
 
 ### Use a Lake project
 
