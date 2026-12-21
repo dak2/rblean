@@ -141,7 +141,10 @@ module RbLean
         found = check.(holding, &block) unless holding.empty?
         break if inputs.empty?
       end
-      raise TermError, "no generated inputs satisfy #{params.filter_map { it["proof"] }.join(", ")}" if tested.zero?
+      if tested.zero?
+        conditions = [*params.filter_map { it["proof"] }, *("a subtype's condition" if inputs.any? { Internal::Generator.subtype?(it) })]
+        raise TermError, "no generated inputs satisfy #{conditions.join(", ")}"
+      end
 
       # Not lost when the block raises on a smaller value: the counterexample found so far still holds.
       guarded = lambda do |*values|
@@ -231,16 +234,23 @@ module RbLean
       results = holding.map { |_, row| yield(*decode_row(bindings, row, inputs)) }
       rows = JSON.parse(snapshot, max_nesting: MAX_NESTING)
       # Not one call per case: each call elaborates the whole source again.
-      tuple = [*inputs, output].reverse.reduce { |acc, t| { "const" => "Prod", "args" => [t, acc] } }
-      # Not the flat `[*args, r]`: a property with no inputs has a bare result, not a pair.
-      pairs = rows.zip(results).map { |row, r| [*row, bindings.encode(r, output)].reverse.reduce { |acc, v| [v, acc] } }
-      vars = params.each_index.reject { params[it].key?("proof") }.map { "x#{it}" }
+      rows_json = rows.zip(results).map { |row, r| [*row, bindings.encode(r, output)] }
+      indexes = params.each_index.reject { params[it].key?("proof") }
+      # Not types written by Ruby: a subtype's condition is left out of its tree, so Lean infers each type from the call.
+      decoded = indexes.each_with_index.map do |i, k|
+        value = "(Lean.fromJson? row[#{k}]! : Except String _)"
+        # Not an error for a result outside the subtype: the block broke the property's condition, so the case fails.
+        next "let some x#{i} := #{value}.toOption | (pure false)" if i == params.size - 1 && Internal::Generator.subtype?(output)
+
+        "let x#{i} ← #{value}"
+      end
       # Not `false` for a proof argument that does not hold: holding has already dropped those cases.
-      call = premised(params, ->(_) { "true" }) { it }
+      call = premised(params, ->(_) { "pure true" }) { "pure #{it}" }
       action = ["do", "let f := #{name}",
-                "let rows ← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(pairs, max_nesting: MAX_NESTING))} >>= " \
-                "Lean.fromJson? : Except String (List #{Internal::Generator.type(tuple)}))",
-                "IO.println (Lean.toJson (rows.map fun (#{vars.join(", ")}) => #{call})).compress"].join("\n  ")
+                "let rows ← IO.ofExcept (Lean.Json.parse #{lean_string(JSON.generate(rows_json, max_nesting: MAX_NESTING))} >>= " \
+                "Lean.fromJson? : Except String (List (Array Lean.Json)))",
+                "let judged ← IO.ofExcept (rows.mapM fun row => (do\n    #{[*decoded, call].join("\n    ")}) : Except String (List Bool))",
+                "IO.println (Lean.toJson judged).compress"].join("\n  ")
       json = timed("counterexample") { evaluate(source, action, timeout:, commands: bindings.derived) }
       i = JSON.parse(json).index(false)
       i && [holding[i][0], decode_row(bindings, rows[i], inputs), results[i]]
@@ -258,10 +268,18 @@ module RbLean
       tuple = inputs.empty? ? "Unit" : Internal::Generator.type(inputs.reverse.reduce { |acc, t| { "const" => "Prod", "args" => [t, acc] } })
       pattern = indexes.empty? ? "_" : "(#{indexes.map { "y#{it}" }.join(", ")})"
       # Not the generated values: the block and the property get them back through FromJson, which may differ, so Lean checks those.
-      decoded = indexes.zip(inputs).map { |i, t| "let x#{i} ← (Lean.fromJson? (Lean.toJson y#{i}) : Except String #{Internal::Generator.type(t)})" }
+      # Not types written by Ruby: a subtype's condition is left out of its tree, so Lean infers each type from the call.
+      decoded = indexes.zip(inputs).map do |i, t|
+        value = "(Lean.fromJson? (Lean.toJson y#{i}) : Except String _)"
+        # Not an error for a value outside a subtype: generated from the underlying type, it is dropped like a failed precondition.
+        next "let some x#{i} := #{value}.toOption | (pure none)" if Internal::Generator.subtype?(t)
+
+        "let x#{i} ← #{value}"
+      end
       check = premised(params[...-1], ->(_) { "false" }) { "(fun _ => true) #{it}" }
       keep = "pure (if #{check} then some ([#{indexes.map { "Lean.toJson y#{it}" }.join(", ")}] : List Lean.Json) else none)"
-      keep = "do #{[*decoded, keep].join("; ")}" unless decoded.empty?
+      # Not `;` between the steps: on one line, `let some … | alt` takes the rest of the block as its alternative.
+      keep = "(do\n    #{[*decoded, keep].join("\n    ")})" unless decoded.empty?
       cases.each_slice(100).flat_map do |chunk|
         list = chunk.map { |c| c.empty? ? "()" : "(#{c.map { generator.lean(it) }.join(", ")})" }
         action = ["do", "let f := #{name}", "let rows : List #{tuple} := [#{list.join(", ")}]",
