@@ -49,6 +49,11 @@ instance (priority := low) instHashMapFromJson {α : Type u} {β : Type v} [BEq 
     let pairs : List (α × β) ← fromJson? j
     pure (Std.HashMap.ofList pairs)
 
+instance (priority := low) instHashSetToJson {α : Type u} [BEq α] [Hashable α] [ToJson α] :
+    ToJson (Std.HashSet α) := ⟨(toJson ·.toList)⟩
+instance (priority := low) instHashSetFromJson {α : Type u} [BEq α] [Hashable α] [FromJson α] :
+    FromJson (Std.HashSet α) := ⟨fun j => (Std.HashSet.ofList ·) <$> (fromJson? j : Except String (List α))⟩
+
 -- Not a bare value: Ruby must tell `.ok` from `.error`, which raises there.
 instance (priority := low) instExceptToJson {ε α : Type u} [ToJson ε] [ToJson α] : ToJson (Except ε α) where
   toJson

@@ -47,7 +47,7 @@ module RbLean
       def encode(value, type)
         args = type["args"]
         case [type["const"], value]
-        in ["List" | "Array" | "Vector", Array] then value.map { |v| encode(v, args[0]) }
+        in ["List" | "Array" | "Vector", Array] | ["Std.HashSet", Set] unless type["json"] then value.map { |v| encode(v, args[0]) }
         in ["Option", _] then value.nil? ? nil : encode(value, args[0])
         in ["Subtype", _] unless type["json"] then encode(value, args[0])
         in ["Std.HashMap", Hash] unless type["json"] then value.map { |k, v| [encode(k, args[0]), encode(v, args[1])] }
@@ -80,6 +80,7 @@ module RbLean
         when "Option" then json.nil? ? nil : decode(json, args[0])
         when "Subtype" then type["json"] ? json : decode(json, args[0])
         when "Std.HashMap" then type["json"] ? json : json.to_h { |k, v| [decode(k, args[0]), decode(v, args[1])] }
+        when "Std.HashSet" then type["json"] ? json : json.to_set { |j| decode(j, args[0]) }
         when "Except" then type["json"] ? json : decode_except(json, args)
         when "Sum"
           return json if type["json"]

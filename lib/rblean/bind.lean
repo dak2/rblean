@@ -34,6 +34,7 @@ partial def tree (params : Array Expr) (e : Expr) : StateRefT (Array Name) MetaM
     modify (·.push n)
   let fields : List (String × Json) := [("const", toString n), ("args", Json.arr args)]
   let insts := [(``Std.HashMap, ``RbLeanCore.instHashMapToJson, ``RbLeanCore.instHashMapFromJson),
+    (``Std.HashSet, ``RbLeanCore.instHashSetToJson, ``RbLeanCore.instHashSetFromJson),
     (``Except, ``RbLeanCore.instExceptToJson, ``RbLeanCore.instExceptFromJson),
     (``Sum, ``RbLeanCore.instSumToJson, ``RbLeanCore.instSumFromJson)]
   let fields ← match insts.find? (·.1 == n) with

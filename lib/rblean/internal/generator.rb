@@ -48,7 +48,10 @@ module RbLean
         when "Fin" then Node.new(tree, @random.rand(0..[2 * n, fin_size(tree) - 1].min), [])
         # Not `n / 2` as for List: a Vector cannot be empty, so its elements keep the size, as for Prod, to reach DEPTH.
         when "Vector" then Node.new(tree, nil, Array.new(fin_size(tree, 1)) { value(args[0], size) })
-        when "List", "Array" then Node.new(tree, nil, Array.new(@random.rand(0..n)) { value(args[0], n / 2) })
+        when "List", "Array", "Std.HashSet"
+          raise TermError, "no values of a HashSet with its own JSON can be generated" if tree["json"]
+
+          Node.new(tree, nil, Array.new(@random.rand(0..n)) { value(args[0], n / 2) })
         when "Option" then Node.new(tree, nil, @random.rand(4).zero? ? [] : [value(args[0], size)])
         when "Prod" then Node.new(tree, nil, [value(args[0], size), value(args[1], size)])
         when "Sum"
@@ -84,6 +87,7 @@ module RbLean
         when "Prod" then "(#{args.join(", ")})"
         when "Sum" then "(Sum.#{node.head} #{args[0]} : #{self.class.type(node.tree)})"
         # Not the generated entries as the value: equal keys collapse into one, and Lean checks what the property gets.
+        when "Std.HashSet" then "(Std.HashSet.ofList [#{args.join(", ")}] : #{self.class.type(node.tree)})"
         when "Std.HashMap" then "(Std.HashMap.ofList [#{args.join(", ")}] : #{self.class.type(node.tree)})"
         when "Subtype" then args[0]
         else bound_lean(node, args)
@@ -99,7 +103,7 @@ module RbLean
         when "Bool" then head ? [node.with(head: false)] : []
         when "String" then head.empty? ? [] : [node.with(head: "")]
         when "Char" then head == CHARS[0] ? [] : [node.with(head: CHARS[0])]
-        when "List", "Array", "Option", "Std.HashMap" then [*fewer_args(node), *smaller_args(node)]
+        when "List", "Array", "Option", "Std.HashMap", "Std.HashSet" then [*fewer_args(node), *smaller_args(node)]
         when "Prod", "Vector", "Subtype", "Sum" then smaller_args(node)
         else [*same_type_args(node), *leaves(node), *smaller_args(node)].uniq
         end

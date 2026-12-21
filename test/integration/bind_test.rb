@@ -325,6 +325,21 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_hash_set
+    source = <<~LEAN
+      def evens (s : Std.HashSet Nat) : Std.HashSet Nat := s.filter (· % 2 == 0)
+      def pairs (n : Nat) : Std.HashSet (Nat × Bool) := Std.HashSet.ofList [(n, true), (n, false)]
+      instance : Lean.ToJson (Std.HashSet String) := ⟨fun s => Lean.toJson s.size⟩
+      def mine (s : String) : Std.HashSet String := ({} : Std.HashSet String).insert s
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal Set[2, 4], l.bind("evens", source).(Set[1, 2, 3, 4])
+      assert_equal Set[[3, true], [3, false]], l.bind("pairs", source).(3)
+      # Not a Set for the source's own instance: its JSON passes as is.
+      assert_equal 1, l.bind("mine", source).("𝕜")
+    end
+  end
+
   def test_except
     source = <<~LEAN
       def parse (s : String) : Except String Nat := match s.toNat? with
