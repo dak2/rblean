@@ -325,6 +325,32 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_except
+    source = <<~LEAN
+      def parse (s : String) : Except String Nat := match s.toNat? with
+        | some n => .ok n
+        | none => .error s!"{s} is not a number"
+      inductive 𝕜 where
+        | neg (n : Int)
+      def check (n : Int) : Except 𝕜 (List Int) := if n < 0 then .error (.neg n) else .ok [n]
+      def orZero (e : Except String Nat) : Nat := match e with | .ok n => n | .error _ => 0
+      def all (xs : List String) : List (Except String Nat) := xs.map parse
+      instance : Lean.ToJson (Except String Bool) := ⟨fun _ => "mine"⟩
+      def mine (b : Bool) : Except String Bool := .ok b
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal 42, l.bind("parse", source).("42")
+      assert_equal "x is not a number", assert_raises(RbLean::TermError) { l.bind("parse", source).("x") }.message
+      assert_equal [3], l.bind("check", source).(3)
+      assert_equal "#<data 𝕜.neg n=-2>", assert_raises(RbLean::TermError) { l.bind("check", source).(-2) }.message
+      # Not an error from Ruby: a value passed for an Except is its `.ok`.
+      assert_equal 7, l.bind("orZero", source).(7)
+      assert_equal "y is not a number", assert_raises(RbLean::TermError) { l.bind("all", source).(%w[1 y]) }.message
+      # Not unwrapped for the source's own instance: its JSON passes as is.
+      assert_equal "mine", l.bind("mine", source).(true)
+    end
+  end
+
   def test_subtype
     source = <<~LEAN
       def pred (n : {n : Nat // n > 0}) : Nat := n.val - 1

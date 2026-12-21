@@ -33,9 +33,11 @@ partial def tree (params : Array Expr) (e : Expr) : StateRefT (Array Name) MetaM
   if (← isInductive n) && !(← isCore n) && !(← get).contains n then
     modify (·.push n)
   let fields : List (String × Json) := [("const", toString n), ("args", Json.arr args)]
-  let fields ← if n == ``Std.HashMap then
-      pure (fields ++ [("json", Json.bool (← own ``RbLeanCore.instHashMapToJson ``RbLeanCore.instHashMapFromJson))])
-    else pure fields
+  let insts := [(``Std.HashMap, ``RbLeanCore.instHashMapToJson, ``RbLeanCore.instHashMapFromJson),
+    (``Except, ``RbLeanCore.instExceptToJson, ``RbLeanCore.instExceptFromJson)]
+  let fields ← match insts.find? (·.1 == n) with
+    | some (_, toInst, fromInst) => pure (fields ++ [("json", Json.bool (← own toInst fromInst))])
+    | none => pure fields
   -- Not by position alone: Lean fills an implicit argument itself unless the type is written with `@`.
   return Json.mkObj (if infos.any (!·.isExplicit) then fields ++ [("explicit", Json.bool true)] else fields)
 

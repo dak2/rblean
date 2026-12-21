@@ -49,4 +49,16 @@ instance (priority := low) instHashMapFromJson {α : Type u} {β : Type v} [BEq 
     let pairs : List (α × β) ← fromJson? j
     pure (Std.HashMap.ofList pairs)
 
+-- Not a bare value: Ruby must tell `.ok` from `.error`, which raises there.
+instance (priority := low) instExceptToJson {ε α : Type u} [ToJson ε] [ToJson α] : ToJson (Except ε α) where
+  toJson
+    | .ok a => Json.mkObj [("ok", toJson a)]
+    | .error e => Json.mkObj [("error", toJson e)]
+instance (priority := low) instExceptFromJson {ε α : Type u} [FromJson ε] [FromJson α] : FromJson (Except ε α) where
+  fromJson? j :=
+    match j.getObjVal? "ok", j.getObjVal? "error" with
+    | .ok a, _ => return .ok (← (fromJson? a : Except String α))
+    | _, .ok e => return .error (← (fromJson? e : Except String ε))
+    | _, _ => throw s!"{j.compress} has neither ok nor error"
+
 end RbLeanCore
