@@ -51,7 +51,8 @@ module RbLean
         in ["Option", _] then value.nil? ? nil : encode(value, args[0])
         in ["Subtype", _] unless type["json"] then encode(value, args[0])
         in ["Std.HashMap", Hash] unless type["json"] then value.map { |k, v| [encode(k, args[0]), encode(v, args[1])] }
-        # Not an error from Ruby: one raises there, so a value is always `.ok`.
+        # Not `.ok` for an ExceptError: counterexample gives `.error e` to the block as one, and it may be passed back.
+        in ["Except", ExceptError] unless type["json"] then { "error" => encode(value.value, args[0]) }
         in ["Except", _] unless type["json"] then { "ok" => encode(value, args[1]) }
         in ["Sum", [:inl | :inr => side, v]] unless type["json"] then { side.to_s => encode(v, args[side == :inl ? 0 : 1]) }
         in ["Sum", _] unless type["json"]
@@ -70,37 +71,38 @@ module RbLean
         end
       end
 
-      def decode(json, type)
+      # Not raising for a counterexample's input: the block gets `.error e` as an ExceptError, which it can pass back.
+      def decode(json, type, raising: true)
         name = type["const"]
         args = type["args"]
-        return decode_bound(json, name, args) if @types.key?(name)
+        return decode_bound(json, name, args, raising) if @types.key?(name)
 
         case name
-        when "List", "Array", "Vector" then json.map { |j| decode(j, args[0]) }
-        when "Option" then json.nil? ? nil : decode(json, args[0])
-        when "Subtype" then type["json"] ? json : decode(json, args[0])
-        when "Std.HashMap" then type["json"] ? json : json.to_h { |k, v| [decode(k, args[0]), decode(v, args[1])] }
-        when "Std.HashSet" then type["json"] ? json : json.to_set { |j| decode(j, args[0]) }
-        when "Except" then type["json"] ? json : decode_except(json, args)
+        when "List", "Array", "Vector" then json.map { |j| decode(j, args[0], raising:) }
+        when "Option" then json.nil? ? nil : decode(json, args[0], raising:)
+        when "Subtype" then type["json"] ? json : decode(json, args[0], raising:)
+        when "Std.HashMap" then type["json"] ? json : json.to_h { |k, v| [decode(k, args[0], raising:), decode(v, args[1], raising:)] }
+        when "Std.HashSet" then type["json"] ? json : json.to_set { |j| decode(j, args[0], raising:) }
+        when "Except" then type["json"] ? json : decode_except(json, args, raising)
         when "Sum"
           return json if type["json"]
 
-          json.key?("inl") ? [:inl, decode(json["inl"], args[0])] : [:inr, decode(json["inr"], args[1])]
+          json.key?("inl") ? [:inl, decode(json["inl"], args[0], raising:)] : [:inr, decode(json["inr"], args[1], raising:)]
         when "Float" then NON_FINITE.fetch(json, json)
         when "Prod"
-          rest = decode(json[1], args[1])
-          [decode(json[0], args[0]), *(args[1]["const"] == "Prod" ? rest : [rest])]
+          rest = decode(json[1], args[1], raising:)
+          [decode(json[0], args[0], raising:), *(args[1]["const"] == "Prod" ? rest : [rest])]
         else json
         end
       end
 
       private
 
-      def decode_except(json, args)
-        return decode(json["ok"], args[1]) if json.key?("ok")
+      def decode_except(json, args, raising)
+        return decode(json["ok"], args[1], raising:) if json.key?("ok")
 
-        error = decode(json["error"], args[0])
-        raise TermError, error.is_a?(String) ? error : error.inspect
+        error = ExceptError.new(decode(json["error"], args[0], raising:))
+        raising ? raise(error) : error
       end
 
       def build(name, desc, shapes)
@@ -185,13 +187,14 @@ module RbLean
         { tag => fields }
       end
 
-      def decode_bound(json, name, args)
+      def decode_bound(json, name, args, raising)
         desc = @types[name]
         klass = @classes[name]
         if desc.key?("fields")
           raise Error, "expected an object for #{name}, got #{json.inspect}" unless json.is_a?(Hash)
 
-          return klass.new(**desc["fields"].to_h { |f| [key(f["name"]).to_sym, decode(json[key(f["name"])], instantiate(f["type"], args))] })
+          fields = desc["fields"].to_h { |f| [key(f["name"]).to_sym, decode(json[key(f["name"])], instantiate(f["type"], args), raising:)] }
+          return klass.new(**fields)
         end
 
         tag, payload = json.is_a?(Hash) && json.size == 1 ? json.first : [json, nil]
@@ -204,7 +207,7 @@ module RbLean
                  elsif fields.size == 1 then [payload]
                  else payload
                  end
-        klass.const_get(constant(tag)).new(*values.zip(fields).map { |v, f| decode(v, instantiate(f["type"], args)) })
+        klass.const_get(constant(tag)).new(*values.zip(fields).map { |v, f| decode(v, instantiate(f["type"], args), raising:) })
       end
     end
   end

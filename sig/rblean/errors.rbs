@@ -37,6 +37,14 @@ module RbLean
   class TermError < Error
   end
 
+  class ExceptError < TermError
+    attr_reader value: untyped
+    def initialize: (untyped value) -> void
+    def ==: (untyped other) -> bool
+    def eql?: (untyped other) -> bool
+    def hash: () -> Integer
+  end
+
   class CheckerUnavailable < Error
   end
 end

@@ -363,6 +363,10 @@ class BindIntegrationTest < Minitest::Test
       assert_equal "y is not a number", assert_raises(RbLean::TermError) { l.bind("all", source).(%w[1 y]) }.message
       # Not unwrapped for the source's own instance: its JSON passes as is.
       assert_equal "mine", l.bind("mine", source).(true)
+      error = assert_raises(RbLean::ExceptError) { l.bind("check", source).(-2) }
+      assert_equal(-2, error.value.n)
+      # Not `.ok`: an ExceptError passes back as `.error`, keeping its value.
+      assert_equal 0, l.bind("orZero", source).(RbLean::ExceptError.new("x"))
     end
   end
 
