@@ -414,6 +414,13 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_function_with_a_type_argument
+    RbLean.start(timeout: 60) do |l|
+      err = assert_raises(RbLean::TermError) { l.bind("𝕜", "def 𝕜 (α : Type) (x : α) : α := x") }
+      assert_equal "𝕜's argument α is a type, which Ruby cannot pass", err.message
+    end
+  end
+
   def test_dependent_function
     RbLean.start(timeout: 60) do |l|
       err = assert_raises(RbLean::TermError) { l.bind("𝕜", "def 𝕜 {n : Nat} (x : Fin n) : Nat := x.val") }

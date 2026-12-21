@@ -113,6 +113,9 @@ def signature (e : Expr) : StateRefT (Array Name) MetaM (List (String × Json)) 
         if (← synthInstance? (mkApp (mkConst ``Decidable) t)).isNone then
           throwError "{e} needs a proof of {t}, which Lean cannot decide"
         return Json.mkObj [("proof", toString (← ppExpr t))]
+      -- Not left to tree: it would name `Type` as a value that cannot be passed as JSON, not the argument that takes it.
+      if (← whnfR t).isSort then
+        throwError "{e}'s argument {(← x.fvarId!.getUserName).eraseMacroScopes} is a type, which Ruby cannot pass"
       tree #[] t
     return [("params", Json.arr params), ("result", ← tree #[] r)]
 
