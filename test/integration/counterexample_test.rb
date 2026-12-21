@@ -27,6 +27,7 @@ class CounterexampleIntegrationTest < Minitest::Test
     instance : Lean.FromJson 𝕜 :=
       ⟨fun j => do return ⟨← (← j.getObj?).toList.mapM fun (s, v) => return (s, ← Lean.fromJson? v)⟩⟩
     def 𝕜.sizeIs (k : 𝕜) (n : Nat) : Bool := k.keys.length == n
+    def 𝕜.twoKeys (k : 𝕜) (h : k.keys.length = 2) (n : Nat) : Bool := n == 2
     def notBool (n : Nat) : Nat := n
     def isOne (n : Nat) : Bool := n == 1
     def doubles (n m : Nat) : Bool := m == 2 * n
@@ -159,9 +160,20 @@ class CounterexampleIntegrationTest < Minitest::Test
 
   def test_proof_argument
     RbLean.start(timeout: 60) do |l|
-      source = "def below (n : Nat) (h : n > 0) (r : Nat) : Bool := r < n"
-      assert_equal "below takes a proof, which counterexample cannot generate",
-                   assert_raises(RbLean::TermError) { l.counterexample("below", source) { 0 } }.message
+      source = <<~LEAN
+        def nth (xs : List Nat) (i : Nat) (h : i < xs.length) (r : Nat) : Bool := xs[i] == r
+        def ordered (i : Nat) (h : 0 < i) (j : Nat) (h₂ : j < i) (r : Nat) : Bool := r == i - j
+        def never (n : Nat) (h : n < 0) (r : Nat) : Bool := r == n
+      LEAN
+      # Not called on an index out of range: Lean drops the cases where `i < xs.length` does not hold.
+      assert_nil l.counterexample("nth", source) { |xs, i| xs.fetch(i) }
+      assert_equal [[[0], 0], 1], l.counterexample("nth", source) { |xs, i| xs.fetch(i) + 1 }
+      assert_nil l.counterexample("ordered", source) { |i, j| i - j }
+      assert_equal [[2, 1], 0], l.counterexample("ordered", source) { |i, j| j.positive? ? 0 : i }
+      # Not the generated 𝕜: two equal keys become one in its JSON, so Lean checks the value the block gets.
+      assert_nil l.counterexample("𝕜.twoKeys", SOURCE) { |k| k.size == 2 ? 2 : raise("#{k} has #{k.size} keys") }
+      assert_equal "no generated inputs satisfy n < 0",
+                   assert_raises(RbLean::TermError) { l.counterexample("never", source) { 0 } }.message
     end
   end
 
