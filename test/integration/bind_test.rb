@@ -351,6 +351,20 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_sum
+    source = <<~LEAN
+      def swap (s : String ⊕ Nat) : Nat ⊕ String := match s with | .inl a => .inr a | .inr b => .inl b
+      def same (s : Nat ⊕ Nat) : Nat := match s with | .inl a => a | .inr b => b + 100
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal [:inr, "x"], l.bind("swap", source).([:inl, "x"])
+      assert_equal [:inl, 3], l.bind("swap", source).([:inr, 3])
+      # Not told by the value's type: both sides are Nat, so the tag picks the side.
+      assert_equal 101, l.bind("same", source).([:inr, 1])
+      assert_equal "1 is not [:inl, value] or [:inr, value]", assert_raises(ArgumentError) { l.bind("same", source).(1) }.message
+    end
+  end
+
   def test_subtype
     source = <<~LEAN
       def pred (n : {n : Nat // n > 0}) : Nat := n.val - 1
