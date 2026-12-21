@@ -179,10 +179,25 @@ class CounterexampleIntegrationTest < Minitest::Test
 
   def test_subtype
     RbLean.start(timeout: 60) do |l|
-      source = "def ok (n : {n : Nat // n > 0}) (m : Nat) : Bool := m > 0"
-      assert_equal "counterexample cannot take a subtype", assert_raises(RbLean::TermError) { l.counterexample("ok", source) { 1 } }.message
-      source = "def ok (n : Nat) (m : {n : Nat // n > 0}) : Bool := m.val > 0"
-      assert_equal "counterexample cannot take a subtype", assert_raises(RbLean::TermError) { l.counterexample("ok", source) { 1 } }.message
+      source = <<~LEAN
+        def pred (n : {n : Nat // n > 0}) (m : Nat) : Bool := m + 1 == n.val
+        def evens (xs : List {n : Nat // n % 2 = 0}) (m : Nat) : Bool := m % 2 == 0
+        def positive (n : Nat) (m : {m : Nat // m > 0}) : Bool := m.val == n + 1
+        def huge (n : {n : Nat // n > 1000}) (m : Nat) : Bool := m == n.val
+        structure 𝔾 where
+          n : {n : Nat // n > 0}
+        def 𝔾.ok (g : 𝔾) (m : Nat) : Bool := m > 0
+      LEAN
+      # Not called on 0: Lean drops the values outside the subtype.
+      assert_nil l.counterexample("pred", source) { |n| n.positive? ? n - 1 : raise("got 0") }
+      assert_equal [[2], 2], l.counterexample("pred", source) { |n| n == 1 ? 0 : n }
+      assert_nil l.counterexample("evens", source, &:sum)
+      # Not an error for a result outside the subtype: the block broke the property, so it is a counterexample.
+      assert_equal [[0], 0], l.counterexample("positive", source) { |n| n }
+      assert_equal "no generated inputs satisfy a subtype's condition",
+                   assert_raises(RbLean::TermError) { l.counterexample("huge", source) { 0 } }.message
+      assert_equal "no values of 𝔾 can be generated: it has a subtype field",
+                   assert_raises(RbLean::TermError) { l.counterexample("𝔾.ok", source) { 1 } }.message
     end
   end
 

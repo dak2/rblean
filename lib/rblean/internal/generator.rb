@@ -11,15 +11,14 @@ module RbLean
         bits.positive? ? 0..((2**bits) - 1) : -(2**(-bits - 1))..((2**(-bits - 1)) - 1)
       end.freeze
       DEPTH = 100
-      SUBTYPE = "counterexample cannot take a subtype"
-      private_constant :STRINGS, :CHARS, :FIXED, :DEPTH, :SUBTYPE
+      private_constant :STRINGS, :CHARS, :FIXED, :DEPTH
 
       # Not a Lean string kept alone: shrinking needs the value's parts.
       Node = Data.define(:tree, :head, :args)
 
+      # Not `Subtype α`: bind.lean leaves out the condition, so a subtype's values are written as the underlying type's.
       def self.type(tree)
-        # Not `Subtype α`: the type needs its condition, which bind.lean leaves out.
-        raise TermError, SUBTYPE if tree["const"] == "Subtype"
+        return type(tree["args"][0]) if tree["const"] == "Subtype"
 
         args = tree["args"]
         return tree["const"] if args.empty?
@@ -27,6 +26,8 @@ module RbLean
         at = tree["explicit"] ? "@" : ""
         "(#{at}#{tree["const"]} #{args.map { type(it) }.join(" ")})"
       end
+
+      def self.subtype?(tree) = tree["const"] == "Subtype" || tree.fetch("args", []).any? { subtype?(it) }
 
       def initialize(types, random)
         @types = types
@@ -50,8 +51,11 @@ module RbLean
         when "List", "Array" then Node.new(tree, nil, Array.new(@random.rand(0..n)) { value(args[0], n / 2) })
         when "Option" then Node.new(tree, nil, @random.rand(4).zero? ? [] : [value(args[0], size)])
         when "Prod" then Node.new(tree, nil, [value(args[0], size), value(args[1], size)])
-        # Not values of the underlying type: most would fail the condition, which only Lean can check.
-        when "Subtype" then raise TermError, SUBTYPE
+        # Not checked here: only Lean knows the condition, so it drops the values that fail it.
+        when "Subtype"
+          raise TermError, "no values of a subtype with its own JSON can be generated" if tree["json"]
+
+          Node.new(tree, nil, [value(args[0], size)])
         else bound(tree, size)
         end
       end
@@ -68,6 +72,7 @@ module RbLean
         when "Array" then "#[#{args.join(", ")}]"
         when "Option" then args.empty? ? "none" : "(some #{args[0]})"
         when "Prod" then "(#{args.join(", ")})"
+        when "Subtype" then args[0]
         else bound_lean(node, args)
         end
       end
@@ -82,7 +87,7 @@ module RbLean
         when "String" then head.empty? ? [] : [node.with(head: "")]
         when "Char" then head == CHARS[0] ? [] : [node.with(head: CHARS[0])]
         when "List", "Array", "Option" then [*fewer_args(node), *smaller_args(node)]
-        when "Prod", "Vector" then smaller_args(node)
+        when "Prod", "Vector", "Subtype" then smaller_args(node)
         else [*same_type_args(node), *leaves(node), *smaller_args(node)].uniq
         end
       end
@@ -132,7 +137,11 @@ module RbLean
       end
 
       def apply(tree, ctor, fields, size)
-        Node.new(tree, ctor, fields.map { |f| value(instantiate(f["type"], tree["args"]), size) })
+        types = fields.map { instantiate(it["type"], tree["args"]) }
+        # Not the underlying value in its place: Lean has no coercion into a subtype, so the field would not elaborate.
+        raise TermError, "no values of #{tree["const"]} can be generated: it has a subtype field" if types.any? { self.class.subtype?(it) }
+
+        Node.new(tree, ctor, types.map { value(it, size) })
       end
 
       # Not the constructor for a structure: with `extends` it takes the parent as one field, while the fields here are flattened.
