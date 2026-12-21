@@ -51,6 +51,8 @@ module RbLean
         in ["Option", _] then value.nil? ? nil : encode(value, args[0])
         in ["Subtype", _] unless type["json"] then encode(value, args[0])
         in ["Std.HashMap", Hash] unless type["json"] then value.map { |k, v| [encode(k, args[0]), encode(v, args[1])] }
+        # Not an error from Ruby: one raises there, so a value is always `.ok`.
+        in ["Except", _] unless type["json"] then { "ok" => encode(value, args[1]) }
         # Not only the nested pairs Lean's ToJson writes: `(a, b, c)` is `(a, (b, c))` in Lean, so both are taken.
         in ["Prod", [a, *rest]] if rest.size > 1 && args[1]["const"] == "Prod"
           [encode(a, args[0]), encode(rest, args[1])]
@@ -75,6 +77,7 @@ module RbLean
         when "Option" then json.nil? ? nil : decode(json, args[0])
         when "Subtype" then type["json"] ? json : decode(json, args[0])
         when "Std.HashMap" then type["json"] ? json : json.to_h { |k, v| [decode(k, args[0]), decode(v, args[1])] }
+        when "Except" then type["json"] ? json : decode_except(json, args)
         when "Float" then NON_FINITE.fetch(json, json)
         when "Prod"
           rest = decode(json[1], args[1])
@@ -84,6 +87,13 @@ module RbLean
       end
 
       private
+
+      def decode_except(json, args)
+        return decode(json["ok"], args[1]) if json.key?("ok")
+
+        error = decode(json["error"], args[0])
+        raise TermError, error.is_a?(String) ? error : error.inspect
+      end
 
       def build(name, desc, shapes)
         if desc.key?("fields")
