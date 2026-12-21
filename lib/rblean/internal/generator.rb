@@ -27,11 +27,20 @@ module RbLean
         "(#{at}#{tree["const"]} #{args.map { type(it) }.join(" ")})"
       end
 
-      def self.subtype?(tree) = tree["const"] == "Subtype" || tree.fetch("args", []).any? { subtype?(it) }
-
       def initialize(types, random)
         @types = types
         @random = random
+      end
+
+      # Not the tree alone: a structure's field may be a subtype too, and its condition applies the same way.
+      def subtype?(tree, seen = [])
+        return true if tree["const"] == "Subtype" || tree.fetch("args", []).any? { subtype?(it, seen) }
+
+        desc = @types[tree["const"]]
+        return false if desc.nil? || seen.include?(tree["const"])
+
+        fields = desc["fields"] || desc.fetch("ctors", []).flat_map { it["fields"] }
+        fields.any? { subtype?(it["type"], [*seen, tree["const"]]) }
       end
 
       def value(tree, size)
@@ -154,22 +163,26 @@ module RbLean
       end
 
       def apply(tree, ctor, fields, size)
-        types = fields.map { instantiate(it["type"], tree["args"]) }
-        # Not the underlying value in its place: Lean has no coercion into a subtype, so the field would not elaborate.
-        raise TermError, "no values of #{tree["const"]} can be generated: it has a subtype field" if types.any? { self.class.subtype?(it) }
-
-        Node.new(tree, ctor, types.map { value(it, size) })
+        Node.new(tree, ctor, fields.map { value(instantiate(it["type"], tree["args"]), size) })
       end
 
       # Not the constructor for a structure: with `extends` it takes the parent as one field, while the fields here are flattened.
       def bound_lean(node, args)
         desc = @types[node.tree["const"]]
+        fields = desc["fields"] || desc["ctors"].find { it["ctor"] == node.head }["fields"]
+        # Not the underlying value as is: Lean has no coercion into a subtype, so recast checks it and the case is dropped when it fails.
+        # Not the instantiated type: a subtype passed as a type argument is written as its underlying type everywhere, so it needs no recast.
+        args = fields.zip(args).map do |f, a|
+          written?(f["type"]) ? "(← RbLeanSubtype.recast (#{a} : #{self.class.type(instantiate(f["type"], node.tree["args"]))}))" : a
+        end
         if desc.key?("fields")
           values = desc["fields"].zip(args).map { |f, a| "«#{f["name"]}» := #{a}" }
           return "({ #{values.join(", ")} } : #{self.class.type(node.tree)})"
         end
         args.empty? ? node.head : "(#{node.head} #{args.join(" ")})"
       end
+
+      def written?(tree) = tree["const"] == "Subtype" || tree.fetch("args", []).any? { written?(it) }
 
       def fewer_args(node)
         return [] if node.args.empty?

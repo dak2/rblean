@@ -197,7 +197,12 @@ class CounterexampleIntegrationTest < Minitest::Test
         def huge (n : {n : Nat // n > 1000}) (m : Nat) : Bool := m == n.val
         structure 𝔾 where
           n : {n : Nat // n > 0}
-        def 𝔾.ok (g : 𝔾) (m : Nat) : Bool := m > 0
+          xs : List {x : Int // x < 0}
+        def 𝔾.ok (g : 𝔾) (m : Int) : Bool := m == g.n.val + (g.xs.map (·.val)).sum
+        inductive 𝕜 where
+          | big (n : {n : Nat // n > 1000})
+        def 𝕜.ok (k : 𝕜) (m : Nat) : Bool := m > 0
+        def wrap (n : Nat) (g : 𝔾) : Bool := g.n.val == n
       LEAN
       # Not called on 0: Lean drops the values outside the subtype.
       assert_nil l.counterexample("pred", source) { |n| n.positive? ? n - 1 : raise("got 0") }
@@ -207,8 +212,14 @@ class CounterexampleIntegrationTest < Minitest::Test
       assert_equal [[0], 0], l.counterexample("positive", source) { |n| n }
       assert_equal "no generated inputs satisfy a subtype's condition",
                    assert_raises(RbLean::TermError) { l.counterexample("huge", source) { 0 } }.message
-      assert_equal "no values of 𝔾 can be generated: it has a subtype field",
-                   assert_raises(RbLean::TermError) { l.counterexample("𝔾.ok", source) { 1 } }.message
+      # Not called with 0 or a non-negative element: Lean drops the structures whose fields fail their condition.
+      assert_nil(l.counterexample("𝔾.ok", source) { |g| g.n.positive? && g.xs.all?(&:negative?) ? g.n + g.xs.sum : raise("got #{g}") })
+      g = l.bind("𝔾", source)
+      assert_equal [[g.new(n: 1, xs: [-1])], 1], l.counterexample("𝔾.ok", source, &:n)
+      assert_equal "no generated inputs satisfy a subtype's condition",
+                   assert_raises(RbLean::TermError) { l.counterexample("𝕜.ok", source) { 1 } }.message
+      # Not an error for a result whose field is outside the subtype: the block broke the property, so it is a counterexample.
+      assert_equal [[0], g.new(n: 0, xs: [])], l.counterexample("wrap", source) { |n| g.new(n:, xs: []) }
     end
   end
 

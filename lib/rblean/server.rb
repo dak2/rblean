@@ -127,7 +127,7 @@ module RbLean
 
       inputs = params[...-1].reject { it.key?("proof") }
       generator = Internal::Generator.new(info["types"], random)
-      check = ->(cases, &b) { first_failure(name, source, bindings, params, cases, timeout, &b) }
+      check = ->(cases, &b) { first_failure(name, source, bindings, params, generator, cases, timeout, &b) }
       found = nil
       tested = 0
       # Not one batch: a case whose proof arguments do not hold is dropped, so more batches make up for it.
@@ -142,7 +142,7 @@ module RbLean
         break if inputs.empty?
       end
       if tested.zero?
-        conditions = [*params.filter_map { it["proof"] }, *("a subtype's condition" if inputs.any? { Internal::Generator.subtype?(it) })]
+        conditions = [*params.filter_map { it["proof"] }, *("a subtype's condition" if inputs.any? { generator.subtype?(it) })]
         raise TermError, "no generated inputs satisfy #{conditions.join(", ")}"
       end
 
@@ -226,7 +226,7 @@ module RbLean
       end
     end
 
-    def first_failure(name, source, bindings, params, holding, timeout)
+    def first_failure(name, source, bindings, params, generator, holding, timeout)
       inputs = params[...-1].reject { it.key?("proof") }
       output = params.last
       # Not the values the block got: it may change them in place, and Lean must judge the ones it was given.
@@ -240,7 +240,7 @@ module RbLean
       decoded = indexes.each_with_index.map do |i, k|
         value = "(Lean.fromJson? row[#{k}]! : Except String _)"
         # Not an error for a result outside the subtype: the block broke the property's condition, so the case fails.
-        next "let some x#{i} := #{value}.toOption | (pure false)" if i == params.size - 1 && Internal::Generator.subtype?(output)
+        next "let some x#{i} := #{value}.toOption | (pure false)" if i == params.size - 1 && generator.subtype?(output)
 
         "let x#{i} ← #{value}"
       end
@@ -272,7 +272,7 @@ module RbLean
       decoded = indexes.zip(inputs).map do |i, t|
         value = "(Lean.fromJson? (Lean.toJson y#{i}) : Except String _)"
         # Not an error for a value outside a subtype: generated from the underlying type, it is dropped like a failed precondition.
-        next "let some x#{i} := #{value}.toOption | (pure none)" if Internal::Generator.subtype?(t)
+        next "let some x#{i} := #{value}.toOption | (pure none)" if generator.subtype?(t)
 
         "let x#{i} ← #{value}"
       end
@@ -282,8 +282,10 @@ module RbLean
       keep = "(do\n    #{[*decoded, keep].join("\n    ")})" unless decoded.empty?
       cases.each_slice(100).flat_map do |chunk|
         list = chunk.map { |c| c.empty? ? "()" : "(#{c.map { generator.lean(it) }.join(", ")})" }
-        action = ["do", "let f := #{name}", "let rows : List #{tuple} := [#{list.join(", ")}]",
-                  "let kept ← IO.ofExcept (rows.mapM fun (#{pattern} : #{tuple}) => #{keep} : Except String (List (Option (List Lean.Json))))",
+        # Not a plain list: a subtype field's value is recast in Except, and a case whose value fails it is dropped.
+        action = ["do", "let f := #{name}", "let rows : List (Except String #{tuple}) := [#{list.map { "(do pure #{it})" }.join(", ")}]",
+                  "let kept ← IO.ofExcept (rows.mapM (fun (row : Except String #{tuple}) => " \
+                  "match row with | .error _ => pure none | .ok #{pattern} => #{keep}) : Except String (List (Option (List Lean.Json))))",
                   "IO.println (RbLeanFloat.render (Lean.toJson kept))"].join("\n  ")
         json = timed("counterexample") { evaluate(source, action, timeout:, commands: bindings.derived) }
         chunk.zip(JSON.parse(json, max_nesting: MAX_NESTING)).select(&:last)
