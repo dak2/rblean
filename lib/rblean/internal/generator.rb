@@ -51,6 +51,11 @@ module RbLean
         when "List", "Array" then Node.new(tree, nil, Array.new(@random.rand(0..n)) { value(args[0], n / 2) })
         when "Option" then Node.new(tree, nil, @random.rand(4).zero? ? [] : [value(args[0], size)])
         when "Prod" then Node.new(tree, nil, [value(args[0], size), value(args[1], size)])
+        when "Std.HashMap"
+          raise TermError, "no values of a HashMap with its own JSON can be generated" if tree["json"]
+
+          pair = { "const" => "Prod", "args" => args[0, 2] }
+          Node.new(tree, nil, Array.new(@random.rand(0..n)) { value(pair, n / 2) })
         # Not checked here: only Lean knows the condition, so it drops the values that fail it.
         when "Subtype"
           raise TermError, "no values of a subtype with its own JSON can be generated" if tree["json"]
@@ -72,6 +77,8 @@ module RbLean
         when "Array" then "#[#{args.join(", ")}]"
         when "Option" then args.empty? ? "none" : "(some #{args[0]})"
         when "Prod" then "(#{args.join(", ")})"
+        # Not the generated entries as the value: equal keys collapse into one, and Lean checks what the property gets.
+        when "Std.HashMap" then "(Std.HashMap.ofList [#{args.join(", ")}] : #{self.class.type(node.tree)})"
         when "Subtype" then args[0]
         else bound_lean(node, args)
         end
@@ -86,7 +93,7 @@ module RbLean
         when "Bool" then head ? [node.with(head: false)] : []
         when "String" then head.empty? ? [] : [node.with(head: "")]
         when "Char" then head == CHARS[0] ? [] : [node.with(head: CHARS[0])]
-        when "List", "Array", "Option" then [*fewer_args(node), *smaller_args(node)]
+        when "List", "Array", "Option", "Std.HashMap" then [*fewer_args(node), *smaller_args(node)]
         when "Prod", "Vector", "Subtype" then smaller_args(node)
         else [*same_type_args(node), *leaves(node), *smaller_args(node)].uniq
         end

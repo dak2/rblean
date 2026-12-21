@@ -162,6 +162,7 @@ Values map like this:
 | `Vector α n` | `Array` of `n` elements |
 | `Option α` | the value, or `nil` for `none` |
 | `α × β × γ` | `[a, b, c]` |
+| `Std.HashMap α β` | `Hash` |
 | `{x : α // p x}` | the value of `α`; Lean checks `p` when it decodes it, so `p` must be decidable |
 | an inductive or structure without its own `ToJson` and `FromJson` | its `Data` class |
 | any other type with `ToJson` and `FromJson` | its JSON, such as a `Hash` |

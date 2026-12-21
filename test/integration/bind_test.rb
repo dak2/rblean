@@ -309,6 +309,22 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_hash_map
+    source = <<~LEAN
+      def invert (m : Std.HashMap String Nat) : Std.HashMap Nat (List String) :=
+        m.fold (fun acc k v => acc.insert v (k :: acc.getD v [])) {}
+      def mark (m : Std.HashMap (Nat × Bool) (Option Nat)) : Std.HashMap (Nat × Bool) (Option Nat) := m.insert (0, true) none
+      instance : Lean.ToJson (Std.HashMap Nat Nat) := ⟨fun m => Lean.toJson m.size⟩
+      def mine (n : Nat) : Std.HashMap Nat Nat := ({} : Std.HashMap Nat Nat).insert n n
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal({ 1 => ["b"], 2 => ["c"] }, l.bind("invert", source).({ "b" => 1, "c" => 2 }))
+      assert_equal({ [1, false] => 3, [0, true] => nil }, l.bind("mark", source).({ [1, false] => 3 }))
+      # Not pairs for the source's own instance: its JSON passes as is.
+      assert_equal 1, l.bind("mine", source).(5)
+    end
+  end
+
   def test_subtype
     source = <<~LEAN
       def pred (n : {n : Nat // n > 0}) : Nat := n.val - 1

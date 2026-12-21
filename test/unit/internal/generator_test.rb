@@ -46,8 +46,8 @@ class GeneratorTest < Minitest::Test
 
   def test_type_without_a_description
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
-    error = assert_raises(RbLean::TermError) { generator.value(t("Std.HashMap", t("String"), t("Nat")), 1) }
-    assert_equal "no values of Std.HashMap can be generated", error.message
+    error = assert_raises(RbLean::TermError) { generator.value(t("Std.HashSet", t("String")), 1) }
+    assert_equal "no values of Std.HashSet can be generated", error.message
   end
 
   def test_core_types_lean_has_no_json_for
