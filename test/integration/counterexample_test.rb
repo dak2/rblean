@@ -152,6 +152,7 @@ class CounterexampleIntegrationTest < Minitest::Test
       def total (v : Vector Int8 3) (r : Int) : Bool := r == (v.toList.map (·.toInt)).sum
       def sumIs (m : Std.HashMap (Nat × Bool) Nat) (n : Nat) : Bool := m.fold (fun a _ v => a + v) 0 == n
       def leftIs (s : Nat ⊕ String) (r : Bool) : Bool := r == s.isLeft
+      def sizeIs (s : Std.HashSet String) (n : Nat) : Bool := s.size == n
     LEAN
     RbLean.start(timeout: 60) do |l|
       assert_equal [[255], 256], l.counterexample("wraps", source) { |a| a + 1 }
@@ -162,7 +163,9 @@ class CounterexampleIntegrationTest < Minitest::Test
       assert_instance_of Hash, map
       refute_equal map.values.sum, result
       assert_nil l.counterexample("leftIs", source) { |s| s[0] == :inl }
-      assert_equal [[[:inr, ""]], true], l.counterexample("leftIs", source) { |s| s[1].is_a?(String) }
+      assert_equal [[[:inr, ""]], true], l.counterexample("leftIs", source) { |s| s[0] == :inl || s[1].is_a?(String) }
+      assert_nil l.counterexample("sizeIs", source, &:size)
+      assert_equal [[Set[]], 1], l.counterexample("sizeIs", source) { |s| s.size + 1 }
     end
   end
 

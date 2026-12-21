@@ -163,6 +163,7 @@ Values map like this:
 | `Option α` | the value, or `nil` for `none` |
 | `α × β × γ` | `[a, b, c]` |
 | `Std.HashMap α β` | `Hash` |
+| `Std.HashSet α` | `Set` |
 | `Except ε α` | the value of `.ok`; `.error e` raises `TermError` with `e` as its message |
 | `α ⊕ β` | `[:inl, a]` or `[:inr, b]` |
 | `{x : α // p x}` | the value of `α`; Lean checks `p` when it decodes it, so `p` must be decidable |
@@ -177,7 +178,7 @@ Values map like this:
 - a type with a proof field, such as `ok : lo ≤ hi`: Lean cannot derive its `ToJson` and `FromJson`, so give it its own
 - a polymorphic function, or one with an implicit argument or instance Lean cannot find
 - a function with a type argument, such as `(α : Type)`
-- a type without `ToJson` or `FromJson`, such as `Std.HashSet α`, when the function is called
+- a type without `ToJson` or `FromJson`, such as `Std.TreeSet α`, when the function is called
 
 A function's proof arguments, such as `(h : i < xs.size)`, are not passed from Ruby: Lean decides each proposition when the function is called and raises `TermError` when it does not hold. `bind` raises `TermError` for a proposition Lean cannot decide.
 
