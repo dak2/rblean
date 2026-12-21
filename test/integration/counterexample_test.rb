@@ -150,11 +150,16 @@ class CounterexampleIntegrationTest < Minitest::Test
       def wraps (a : UInt8) (r : Nat) : Bool := r == (a + 1).toNat
       def upper (c : Char) (r : String) : Bool := r == c.toUpper.toString
       def total (v : Vector Int8 3) (r : Int) : Bool := r == (v.toList.map (·.toInt)).sum
+      def sumIs (m : Std.HashMap (Nat × Bool) Nat) (n : Nat) : Bool := m.fold (fun a _ v => a + v) 0 == n
     LEAN
     RbLean.start(timeout: 60) do |l|
       assert_equal [[255], 256], l.counterexample("wraps", source) { |a| a + 1 }
       assert_nil l.counterexample("upper", source, &:upcase)
       assert_nil l.counterexample("total", source, &:sum)
+      assert_nil l.counterexample("sumIs", source) { |m| m.values.sum }
+      (map,), result = l.counterexample("sumIs", source) { |m| m.keys.sum(&:first) }
+      assert_instance_of Hash, map
+      refute_equal map.values.sum, result
     end
   end
 

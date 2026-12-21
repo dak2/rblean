@@ -11,13 +11,15 @@ partial def tree (params : Array Expr) (e : Expr) : StateRefT (Array Name) MetaM
   let e ← whnfR (← instantiateMVars e).cleanupAnnotations
   if let some i := params.findIdx? (· == e) then return Json.mkObj [("param", i)]
   -- Not the predicate: it is a function, which has no JSON; the value alone crosses, and FromJson checks it.
-  if e.isAppOfArity ``Subtype 2 then
+  -- Not unwrapped with the source's own instances: their JSON need not be the one RbLean writes.
+  let own (toInst fromInst : Name) : MetaM Bool := do
     let theirs (cls inst : Name) : MetaM Bool := do
       let some i ← synthInstance? (← mkAppM cls #[e]) | return false
       return i.getAppFn.constName? != some inst
-    -- Not unwrapped with the source's own instances: their JSON need not be the underlying value's.
-    let own := (← theirs ``ToJson ``RbLeanSubtype.instToJson) || (← theirs ``FromJson ``RbLeanSubtype.instFromJson)
-    return Json.mkObj [("const", "Subtype"), ("args", Json.arr #[← tree params e.appFn!.appArg!]), ("json", own)]
+    return (← theirs ``ToJson toInst) || (← theirs ``FromJson fromInst)
+  if e.isAppOfArity ``Subtype 2 then
+    let json ← own ``RbLeanSubtype.instToJson ``RbLeanSubtype.instFromJson
+    return Json.mkObj [("const", "Subtype"), ("args", Json.arr #[← tree params e.appFn!.appArg!]), ("json", json)]
   let .const n _ := e.getAppFn | throwError "{e} cannot be passed as JSON"
   let infos := (← getFunInfoNArgs e.getAppFn e.getAppArgs.size).paramInfo
   let hole := Json.mkObj [("const", "_"), ("args", Json.arr #[])]
@@ -31,6 +33,9 @@ partial def tree (params : Array Expr) (e : Expr) : StateRefT (Array Name) MetaM
   if (← isInductive n) && !(← isCore n) && !(← get).contains n then
     modify (·.push n)
   let fields : List (String × Json) := [("const", toString n), ("args", Json.arr args)]
+  let fields ← if n == ``Std.HashMap then
+      pure (fields ++ [("json", Json.bool (← own ``RbLeanCore.instHashMapToJson ``RbLeanCore.instHashMapFromJson))])
+    else pure fields
   -- Not by position alone: Lean fills an implicit argument itself unless the type is written with `@`.
   return Json.mkObj (if infos.any (!·.isExplicit) then fields ++ [("explicit", Json.bool true)] else fields)
 

@@ -40,4 +40,13 @@ instance (priority := low) {α : Type u} [FromJson α] : FromJson (Vector α n) 
     let a : Array α ← fromJson? j
     if h : a.size = n then pure ⟨a, h⟩ else throw s!"expected {n} elements, got {a.size}"
 
+-- Not a JSON object: its keys need not be strings, so each entry is a [key, value] pair.
+instance (priority := low) instHashMapToJson {α : Type u} {β : Type v} [BEq α] [Hashable α] [ToJson α] [ToJson β] :
+    ToJson (Std.HashMap α β) := ⟨fun m => toJson (m.toList.map fun (k, v) => Json.arr #[toJson k, toJson v])⟩
+instance (priority := low) instHashMapFromJson {α : Type u} {β : Type v} [BEq α] [Hashable α] [FromJson α] [FromJson β] :
+    FromJson (Std.HashMap α β) where
+  fromJson? j := do
+    let pairs : List (α × β) ← fromJson? j
+    pure (Std.HashMap.ofList pairs)
+
 end RbLeanCore
