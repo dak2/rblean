@@ -68,6 +68,16 @@ module RbLean
 
           side = @random.rand(2)
           Node.new(tree, side.zero? ? "inl" : "inr", [value(args[side], size)])
+        when "Except"
+          raise TermError, "no values of an Except with its own JSON can be generated" if tree["json"]
+
+          # Not generated: Ruby gives `.ok` and `some` as bare values, so `.ok (some (.error e))` and `.error e` would both be an ExceptError.
+          inner = args[1]
+          inner = inner["args"][0] while %w[Option Subtype].include?(inner["const"])
+          raise TermError, "no values of an Except whose value is an Except can be generated" if inner["const"] == "Except"
+
+          side = @random.rand(2)
+          Node.new(tree, side.zero? ? "error" : "ok", [value(args[side], size)])
         when "Std.HashMap"
           raise TermError, "no values of a HashMap with its own JSON can be generated" if tree["json"]
 
@@ -94,7 +104,7 @@ module RbLean
         when "Array" then "#[#{args.join(", ")}]"
         when "Option" then args.empty? ? "none" : "(some #{args[0]})"
         when "Prod" then "(#{args.join(", ")})"
-        when "Sum" then "(Sum.#{node.head} #{args[0]} : #{self.class.type(node.tree)})"
+        when "Sum", "Except" then "(#{node.tree["const"]}.#{node.head} #{args[0]} : #{self.class.type(node.tree)})"
         # Not the generated entries as the value: equal keys collapse into one, and Lean checks what the property gets.
         when "Std.HashSet" then "(Std.HashSet.ofList [#{args.join(", ")}] : #{self.class.type(node.tree)})"
         when "Std.HashMap" then "(Std.HashMap.ofList [#{args.join(", ")}] : #{self.class.type(node.tree)})"
@@ -113,7 +123,7 @@ module RbLean
         when "String" then head.empty? ? [] : [node.with(head: "")]
         when "Char" then head == CHARS[0] ? [] : [node.with(head: CHARS[0])]
         when "List", "Array", "Option", "Std.HashMap", "Std.HashSet" then [*fewer_args(node), *smaller_args(node)]
-        when "Prod", "Vector", "Subtype", "Sum" then smaller_args(node)
+        when "Prod", "Vector", "Subtype", "Sum", "Except" then smaller_args(node)
         else [*same_type_args(node), *leaves(node), *smaller_args(node)].uniq
         end
       end

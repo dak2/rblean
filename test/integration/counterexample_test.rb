@@ -153,6 +153,8 @@ class CounterexampleIntegrationTest < Minitest::Test
       def sumIs (m : Std.HashMap (Nat × Bool) Nat) (n : Nat) : Bool := m.fold (fun a _ v => a + v) 0 == n
       def leftIs (s : Nat ⊕ String) (r : Bool) : Bool := r == s.isLeft
       def sizeIs (s : Std.HashSet String) (n : Nat) : Bool := s.size == n
+      def okOr (e : Except String Nat) (r : Nat) : Bool := r == match e with | .ok n => n | .error s => s.length
+      def same (e : Except String Nat) (r : Except String Nat) : Bool := toString r == toString e
     LEAN
     RbLean.start(timeout: 60) do |l|
       assert_equal [[255], 256], l.counterexample("wraps", source) { |a| a + 1 }
@@ -166,6 +168,12 @@ class CounterexampleIntegrationTest < Minitest::Test
       assert_equal [[[:inr, ""]], true], l.counterexample("leftIs", source) { |s| s[0] == :inl || s[1].is_a?(String) }
       assert_nil l.counterexample("sizeIs", source, &:size)
       assert_equal [[Set[]], 1], l.counterexample("sizeIs", source) { |s| s.size + 1 }
+      assert_nil(l.counterexample("okOr", source) { |e| e.is_a?(RbLean::ExceptError) ? e.value.size : e })
+      assert_equal [[0], 1], l.counterexample("okOr", source) { |e| e.is_a?(RbLean::ExceptError) ? e.value.size : e + 1 }
+      (error,), result = l.counterexample("okOr", source) { |e| e.is_a?(RbLean::ExceptError) ? 1 : e }
+      assert_equal ["", 1], [error.value, result]
+      # Not raised in the block: an ExceptError given to it passes back to Lean as the same `.error`.
+      assert_nil l.counterexample("same", source) { it }
     end
   end
 

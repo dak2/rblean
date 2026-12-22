@@ -58,6 +58,14 @@ class GeneratorTest < Minitest::Test
     assert_match(/\A\(\{ «x» := \d+ \} : \(𝕜\.Box Nat\)\)\z/, generator.lean(generator.value(t("𝕜.Box", t("Subtype", t("Nat"))), 3)))
   end
 
+  def test_nested_except
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
+    error = assert_raises(RbLean::TermError) { generator.value(t("Except", t("String"), t("Except", t("String"), t("Nat"))), 1) }
+    assert_equal "no values of an Except whose value is an Except can be generated", error.message
+    error = assert_raises(RbLean::TermError) { generator.value(t("Except", t("String"), t("Option", t("Except", t("String"), t("Nat")))), 1) }
+    assert_equal "no values of an Except whose value is an Except can be generated", error.message
+  end
+
   def test_type_without_a_description
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
     error = assert_raises(RbLean::TermError) { generator.value(t("Std.TreeSet", t("String")), 1) }

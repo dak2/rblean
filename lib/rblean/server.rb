@@ -302,7 +302,7 @@ module RbLean
       end
     end
 
-    def decode_row(bindings, row, types) = row.zip(types).map { |j, t| bindings.decode(j, t) }
+    def decode_row(bindings, row, types) = row.zip(types).map { |j, t| bindings.decode(j, t, raising: false) }
 
     # Not left to elaborate: its TimeoutError names elaborate, which the caller never called.
     def timed(method_name)

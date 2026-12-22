@@ -61,5 +61,20 @@ module RbLean
 
   class TermError < Error; end
 
+  # Not a plain TermError: Ruby passes it back for an Except, so it keeps the value of `.error`.
+  class ExceptError < TermError
+    attr_reader :value
+
+    def initialize(value)
+      @value = value
+      super(value.is_a?(String) ? value : value.inspect)
+    end
+
+    # Not by identity: a HashMap key or HashSet member decoded twice must still be the same `.error`.
+    def ==(other) = other.instance_of?(self.class) && value == other.value
+    def eql?(other) = other.instance_of?(self.class) && value.eql?(other.value)
+    def hash = [self.class, value].hash
+  end
+
   class CheckerUnavailable < Error; end
 end

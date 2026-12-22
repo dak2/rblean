@@ -164,7 +164,7 @@ Values map like this:
 | `α × β × γ` | `[a, b, c]` |
 | `Std.HashMap α β` | `Hash` |
 | `Std.HashSet α` | `Set` |
-| `Except ε α` | the value of `.ok`; `.error e` raises `TermError` with `e` as its message |
+| `Except ε α` | the value of `.ok`; `.error e` raises `ExceptError`, a `TermError` whose `value` is `e`; pass an `ExceptError` for `.error` |
 | `α ⊕ β` | `[:inl, a]` or `[:inr, b]` |
 | `{x : α // p x}` | the value of `α`; Lean checks `p` when it decodes it, so `p` must be decidable |
 | an inductive or structure without its own `ToJson` and `FromJson` | its `Data` class |
@@ -199,6 +199,8 @@ end
 ```
 
 A proof argument, such as `(h : i < xs.length)`, is a precondition: the block gets only the other inputs, and cases where Lean decides it does not hold are skipped. A subtype, such as `{n : Nat // n > 0}`, works the same way, also as a structure's field: values are generated from the underlying type and those outside the condition are skipped. It raises `TermError` when no generated inputs satisfy them, and for a subtype with its own JSON.
+
+An `Except` input is given to the block as the value of `.ok`, or as an `ExceptError` for `.error`, not raised. Return an `ExceptError` for an `Except` result's `.error`. An `Except` whose `.ok` holds another `Except`, also inside an `Option` or a subtype, is not generated: Ruby could not tell its `.ok (.error e)` from `.error e`.
 
 ### Use a Lake project
 

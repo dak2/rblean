@@ -7,7 +7,7 @@ module RbLean
       def []: (String name) -> Module
       def define: (Hash[String, Hash[String, untyped]] types) { (String derived) -> void } -> Hash[String, TermError]
       def encode: (untyped value, Hash[String, untyped] type) -> untyped
-      def decode: (untyped json, Hash[String, untyped] type) -> untyped
+      def decode: (untyped json, Hash[String, untyped] type, ?raising: bool) -> untyped
     end
   end
 end
