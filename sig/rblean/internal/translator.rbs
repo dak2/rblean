@@ -1,0 +1,40 @@
+module RbLean
+  module Internal
+    class Translator
+      ATOM: Integer
+      APP: Integer
+      INFIX: Hash[Symbol, [String, Integer, Integer, Integer]]
+      NAME: Regexp
+
+      attr_reader functions: Array[String]
+
+      def initialize: (Proc block, ?names: Array[Symbol], ?bare_names: bool) -> void
+      def statement: () -> [Hash[Symbol, String], String]
+      def conditions: () -> Array[String]
+      def tactics: () -> String
+
+      private
+
+      def typed_variables: () -> Hash[Symbol, String]
+      def type: (untyped node, Integer level) -> String
+      def conjuncts: (untyped node) -> Array[untyped]
+
+      def find: (Proc block) -> untyped
+      def blocks_at: (String source, untyped where, absolute: bool) -> Array[untyped]
+      def parameters: (untyped node) -> Array[String]
+      def body: (untyped node, ?Integer level) -> String
+      def single: (untyped node) -> untyped
+      def term: (untyped node, Integer level) -> String
+      def translate_node: (untyped node) -> [String, Integer]
+      def infix: (Symbol name, untyped left, untyped right) -> [String, Integer]
+      def call: (untyped node) -> [String, Integer]
+      def apply: (untyped node, Array[untyped] args) -> [String, Integer]
+      def constant?: (untyped node) -> bool
+      def receiver: (untyped node) -> String
+      def function: (untyped node) -> String
+      def variable: (untyped node) -> [String, Integer]
+      def literal: (untyped value) -> untyped
+      def reject: (untyped node) -> bot
+    end
+  end
+end

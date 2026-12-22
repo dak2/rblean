@@ -1,0 +1,121 @@
+# frozen_string_literal: true
+
+require_relative "../test_helper"
+require "rblean/theorem"
+
+class TheoremTest < Minitest::Test
+  def test_to_lean
+    theorem = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }.where { m <= n && n > 1 }.where { even(m) }
+    assert_equal <<~LEAN, theorem.to_lean
+      theorem sub_add (n : Nat) (m : Nat) (h1 : m ≤ n) (h2 : n > 1) (h3 : even m) :
+          n - m + m = n := by
+        first | grind | grind [even]
+    LEAN
+  end
+
+  def test_where_names_the_theorem_variables
+    n = 5
+    limit = n
+    theorem = RbLean.theorem(:t) { |n: Nat| n != 0 }
+    assert_equal({ h1: "n > 5" }, theorem.where { n > limit }.hypotheses)
+    assert_empty theorem.hypotheses
+    assert_raises(ArgumentError) { theorem.where { k > 1 } }
+    assert_raises(ArgumentError) { theorem.where { |m| m > 1 } }
+  end
+
+  def test_proves_with_the_functions_it_names
+    theorem = RbLean.theorem(:t) { |n: Nat, xs: List[Nat]| Demo.double(n) == xs.sum }.where { List.range(n) == xs }
+    assert_equal %w[Demo.double List.range], theorem.functions
+    assert_equal(<<~LEAN, theorem.to_lean[/:= by\n(.*)/m, 1].gsub(/^  /, ""))
+      first
+      | grind
+      | grind [Demo.double, List.range]
+      | try simp only [Demo.double] at *
+        try simp only [List.range] at *
+        all_goals grind
+    LEAN
+  end
+
+  def test_types
+    theorem = RbLean.theorem(:t) { |a: Type, h1: List[Option[a]], i: Fin[3], m: Std::HashMap[Nat, String], f: "Nat → Nat"| f.(i) == h1[m] }.where { i != 0 }
+    assert_equal "f i = h1[m]", theorem.conclusion
+    assert_includes theorem.to_lean, "  grind\n"
+    assert_equal("(a : Type) (h1 : List (Option a)) (i : Fin 3) (m : Std.HashMap Nat String) (f : Nat → Nat) (h2 : i ≠ 0)",
+                 theorem.to_lean[/t (.*) :$/, 1])
+  end
+
+  def test_a_type_as_text_stays_one_argument
+    assert_includes RbLean.theorem(:t) { |fs: List["Nat → Nat"]| fs == fs.reverse }.to_lean, "(fs : List (Nat → Nat))"
+  end
+
+  def test_tactics
+    theorem = RbLean.theorem(:t) { |n: Nat| double(n) == n + n }
+    assert_includes theorem.to_lean, "  first | grind | grind [double]\n"
+    assert_equal("simp [double, Nat.add_comm]\nexact (f h1)\nomega", theorem.by do
+      simp [double, Nat.add_comm]
+      exact f(h1)
+      omega
+    end.tactics)
+    assert_equal("  cases n\n  · rfl\n", theorem.by("cases n\n· rfl").to_lean[/:= by\n(.*)/m, 1])
+  end
+
+  def test_operators_keep_ruby_grouping
+    assert_equal("(a - (b - 1)) * 2 = a ^ b", show { |a: A, b: A| (a - (b - 1)) * 2 == a**b })
+    assert_equal("¬(f a) ∧ (b ≠ 2 ∨ a < b)", show { |a: A, b: A| !f(a) && (b != 2 || a < b) })
+    assert_equal("a = b → 2 * b = -(-a)", show { |a: A, b: A| (a == b).implies(2 * b == -(-a)) })
+  end
+
+  # rubocop:disable-next Style/YodaCondition, Style/NumericPredicate
+  def test_nothing_is_evaluated_by_ruby
+    assert_equal("a = a + (1 - 2 + 1)", show { |a: A| a == a + (1 - 2 + 1) })
+    assert_equal("0 = a ∨ a > 0", show { |a: A| 0 == a || a > 0 })
+  end
+
+  def test_calls_and_literals
+    limit = 3
+    assert_equal('(a.map (fun x => x + b)).take 3 = ["𝕜\\"", true]',
+                 show { |a: A, b: A| a.map { |x| x + b }.take(limit) == ["𝕜\"", true] })
+    assert_equal("f (a + 1) = (List.range b)[0]", show { |a: A, b: A| f(a + 1) == List.range(b)[0] })
+    assert_equal("a.all (fun it => it = (2).succ)", show { |a: A| a.all { it == 2.succ } })
+  end
+
+  def test_reads_a_lambda
+    assert_equal("a = 1", show(&->(a: A) { a == 1 }))
+    assert_equal("a = 1", show(&-> (a: A) { a == 1 })) # rubocop:disable Layout/SpaceInLambdaLiteral
+    assert_equal("1 = 1", show(&-> { 1 == 1 })) # rubocop:disable Lint/BinaryOperatorWithIdenticalOperands
+  end
+
+  def test_reads_a_block_typed_in_irb
+    saved = RubyVM.keep_script_lines
+    RubyVM.keep_script_lines = true
+    session = 2.then { |limit| binding }
+    # Not line 1: irb gives each input the line it has in the session.
+    irb = ->(source) { eval(source, session, "(irb)", 7) } # rubocop:disable Security/Eval
+    assert_equal(["a = 1", "a = 2"], irb.("[proc { |a: A| a == 1 },\nproc { |a: A| a == limit }]").map { show(&it) })
+    assert_rejected("cannot read the block's source", &irb.("[proc { |a: A| a == 1 },\n proc { |a: A| a == 2 }]").first)
+  ensure
+    RubyVM.keep_script_lines = saved
+  end
+
+  def test_rejects_what_it_cannot_translate
+    assert_rejected("cannot translate `c`") { |a: A| a == c }
+    assert_rejected("cannot translate `a & b`") { |a: A, b: A| a & b }
+    assert_rejected("cannot translate `a ? b : a`") { |a: A, b: A| (a ? b : a) == b }
+    assert_rejected("cannot translate `a if b`") { |a: A, b: A| a if b }
+    assert_rejected("cannot translate `x = a") do |a: A|
+      x = a
+      x == a
+    end
+    assert_rejected("cannot translate `a&.b`") { |a: A| a&.b }
+    assert_rejected("cannot translate `|a: A; b|`") { |a: A; b| a == b }
+    assert_rejected("cannot translate `|a|`") { |a| a == 1 }
+    assert_rejected("a needs a Lean type") { |a:| a == 1 }
+    assert_rejected("cannot read the block's source", &eval("proc { |a: A| a == 1 }", binding, "(eval)")) # rubocop:disable Style/EvalWithLocation
+  end
+
+  private
+
+  def show(&) = RbLean.theorem(:t, &).conclusion
+
+  def assert_rejected(message, &) = assert_includes(assert_raises(ArgumentError) { show(&) }.message, message)
+end

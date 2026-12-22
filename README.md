@@ -42,6 +42,46 @@ RbLean.elaborate("#eval 6 * 7").infos.map(&:text)  # => ["42"]
 
 `r.warnings` and `r.infos` hold the other messages. Pass `strict: true` to turn warnings into errors.
 
+### Build a theorem in Ruby
+
+`RbLean.theorem` turns a block into a Lean theorem. Read it as "for every natural number `n` and `m`, `n - m + m == n`, where `m <= n`":
+
+```ruby
+require "rblean/theorem"
+
+theorem = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }.where { m <= n }
+
+RbLean.elaborate(theorem).success?  # => true, Lean proved it
+
+puts theorem.to_lean
+# theorem sub_add (n : Nat) (m : Nat) (h1 : m ≤ n) :
+#     n - m + m = n := by
+#   grind
+```
+
+`where` adds a condition on the theorem's variables, and can be repeated.
+
+The blocks are not run: RbLean reads their source and writes the same expression in Lean, so `Nat` is Lean's type, and the blocks must come from a file or irb.
+
+| Ruby | Lean |
+| --- | --- |
+| `\|n: Nat, xs: List[Nat]\|` | `(n : Nat) (xs : List Nat)` |
+| `.where { p }` | `(h1 : p)` |
+| `==`, `!=`, `<=`, `>=`, `**` | `=`, `≠`, `≤`, `≥`, `^` |
+| `&&`, `\|\|`, `!`, `p.implies(q)` | `∧`, `∨`, `¬`, `→` |
+| `double(n)`, `List.range(n)` | `double n`, `List.range n` |
+| `xs.map { \|x\| x + 1 }.length` | `(xs.map (fun x => x + 1)).length` |
+| `xs[i]` | `xs[i]`, which needs `i` in bounds |
+
+Method names are Lean's. A local variable outside the block that is not one of the theorem's stands for its integer, string or boolean value. Anything else raises `ArgumentError`.
+
+The proof is `grind`, which may look inside the functions the blocks call by name, such as `double`. When that fails, `by` takes the tactics, as a block or as Lean text:
+
+```ruby
+even = RbLean.theorem(:double_even) { |n: Nat| double(n) % 2 == 0 }
+even.by { simp [double] }
+```
+
 ### Keep a server running
 
 Starting Lean takes time. To elaborate many sources, start a server once with `RbLean.start`. The block form stops Lean when the block ends. Later sections call that server `lean`.
