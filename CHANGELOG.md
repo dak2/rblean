@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.11.0](https://github.com/dak2/rblean/compare/v0.10.0...v0.11.0) (2026-12-22)
+
+
+### Features
+
+* generate Except values in counterexample, giving .error as an ExceptError ([#125](https://github.com/dak2/rblean/issues/125)) ([4834355](https://github.com/dak2/rblean/commit/4834355727d55104d0800ba474eb8588e40031c3))
+* generate subtype fields of structures and inductives in counterexample ([#124](https://github.com/dak2/rblean/issues/124)) ([82681a4](https://github.com/dak2/rblean/commit/82681a465b634c695d857a6a6ca721e1fd7b8341))
+* generate subtype values in counterexample ([#118](https://github.com/dak2/rblean/issues/118)) ([48c162f](https://github.com/dak2/rblean/commit/48c162f0db432e1c25f14c8270a3e1a8c8c915ad))
+* pass Std.HashMap through bind and counterexample as a Ruby Hash ([#119](https://github.com/dak2/rblean/issues/119)) ([5a7f666](https://github.com/dak2/rblean/commit/5a7f66638455ffc01b2de4ac6d7aad4b40b4f706))
+* pass Std.HashSet through bind and counterexample as a Ruby Set ([#123](https://github.com/dak2/rblean/issues/123)) ([73e6c09](https://github.com/dak2/rblean/commit/73e6c093d8aa9e53f95ec3e65c12c6113be2b95c))
+* pass Sum values through bind and counterexample as tagged pairs ([#122](https://github.com/dak2/rblean/issues/122)) ([1586310](https://github.com/dak2/rblean/commit/15863106a488d9a0cb6de0ce88bfa1d09a39d2c5))
+* return an Except's value from a bound function and raise on its error ([#121](https://github.com/dak2/rblean/issues/121)) ([38b9914](https://github.com/dak2/rblean/commit/38b9914a4b742e17179c8a36e5e997dbc64305a0))
+* treat a property's proof arguments as preconditions in counterexample ([#116](https://github.com/dak2/rblean/issues/116)) ([045d7bc](https://github.com/dak2/rblean/commit/045d7bc90358b76aa1cf23a72c228083c43ad3d9))
+
+
+### Bug Fixes
+
+* name the type argument bind cannot take ([#120](https://github.com/dak2/rblean/issues/120)) ([5c72cfa](https://github.com/dak2/rblean/commit/5c72cfac2372dfae24ff803fc51cc1b35cfc2630))
+
 ## [0.10.0](https://github.com/dak2/rblean/compare/v0.9.0...v0.10.0) (2026-12-20)
 
 
