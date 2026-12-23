@@ -328,7 +328,7 @@ module RbLean
       # Not import Lean before the whole source: Lean rejects the source's own imports after any other line.
       header, body = split_header(source.to_s)
       # Not under warningAsError: strict would turn the sorry warning this looks for into an error.
-      before = "import Lean\n#{header}\nset_option warningAsError false\n"
+      before = "import Lean\n#{header}\n#{AXIOMS}\nset_option warningAsError false\n"
       text = "#{before}#{body}\n"
       # Not checked in the run with the helper: an unfinished last command would report the helper's first token.
       checked = target.elaborate(text, timeout:)
@@ -336,18 +336,16 @@ module RbLean
       # Not a Hash with the rest: Lean drops a declaration it cannot parse, so its sorry would go unseen.
       raise(SourceError, errors.map { |m| to_source(m, header, before.count("\n") + 1) }) unless errors.empty?
 
-      result = target.elaborate("#{text}#{AXIOMS}\n#eval show Lean.Elab.Command.CommandElabM Unit from " \
-                                "do IO.println (← RbLeanAxioms.run #{text.count("\n")}).compress\n", timeout:)
+      lines = "#{before.count("\n") + 1} #{text.count("\n")}"
+      result = target.elaborate("#{text}#eval show Lean.Elab.Command.CommandElabM Unit from " \
+                                "do IO.println (← _root_.RbLeanAxioms.run #{lines}).compress\n", timeout:)
       last = result.source.count("\n")
       error = result.errors.first
       output = result.infos.find { |m| m.line == last }
       raise Error, "axioms helper failed: #{error ? error.text : "no output"}" if error || output.nil?
 
       # Not one entry per name: a macro used twice declares the same name in two scopes.
-      axioms = JSON.parse(output.text).each_with_object({}) { |(name, list), h| h[name] = h.fetch(name, []) | list }
-      # Not from the helper: an example never enters the environment, so only Lean's sorry warning shows it.
-      axioms["example"] = ["sorryAx"] if checked.warnings.any? { |m| example_sorry?(m, checked.source) }
-      axioms
+      JSON.parse(output.text).each_with_object({}) { |(name, list), h| h[name] = h.fetch(name, []) | list }
     end
 
     def evaluate(source, action, timeout:, commands: "")
@@ -414,14 +412,6 @@ module RbLean
 
         depth += scanner.matched == "/-" ? 1 : -1
       end
-    end
-
-    def example_sorry?(message, source)
-      start = message.span.start
-      stop = message.span.stop
-      # Not any sorry warning: Lean puts an example's on its `example` keyword, a named declaration's on its name.
-      message.text.start_with?("declaration uses ") && start.line == stop.line &&
-        source.lines[start.line - 1][start.column...stop.column] == "example"
     end
 
     def to_source(message, header, body_line)

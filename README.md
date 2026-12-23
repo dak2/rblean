@@ -68,7 +68,7 @@ RbLean.start do |lean|
 end
 ```
 
-An `example` declares nothing, so it has no entry of its own. Any `example` that uses `sorry` adds `"example" => ["sorryAx"]`.
+An `example` has no name, so all of them share one entry, `"example"`, with every axiom they depend on.
 
 ### Read the goals of a proof
 

@@ -44,10 +44,27 @@ class AxiomsIntegrationTest < Minitest::Test
                      "𝕜.commandMk" => [], "𝕜.byMacro" => ["sorryAx"], "example" => ["sorryAx"]
                    }, l.declaration_axioms(source))
       assert_equal({}, l.declaration_axioms(""))
-      assert_equal({ "𝕜" => ["sorryAx"] }, l.declaration_axioms("example : True := trivial\ntheorem 𝕜 : 1 = 2 := sorry"))
+      assert_equal({ "𝕜" => ["sorryAx"], "example" => [] }, l.declaration_axioms("example : True := trivial\ntheorem 𝕜 : 1 = 2 := sorry"))
       assert_equal({ "example" => ["sorryAx"] }, l.declaration_axioms("@[simp] example : 1 = 2 := by\n  sorry"))
       assert_equal({ "𝕜" => ["sorryAx"], "example" => ["sorryAx"] },
                    l.declaration_axioms("import Lean.Data.Json\ntheorem 𝕜 : 1 = 2 := sorry\nexample : 1 = 2 := sorry"))
+    end
+  end
+
+  def test_declaration_axioms_of_examples
+    axiom = "axiom bad : 1 = 2\n"
+    RbLean.start(timeout: 60) do |l|
+      {
+        "example : 1 = 2 := bad" => ["bad"],
+        "example : 1 = 1 := rfl\nexample : 1 = 2 := bad" => ["bad"],
+        "mutual\nexample : 1 = 2 := bad\nend" => ["bad"],
+        "namespace 𝕜\nset_option maxRecDepth 1000 in\n@[simp] example : 1 = 2 := bad" => ["bad"],
+        "#guard_msgs(drop all) in\nexample : 1 = 2 := by decide" => ["sorryAx"],
+        "example (p : Prop) : p ∨ ¬p := Classical.em p" => %w[propext Classical.choice Quot.sound]
+      }.each { |source, axioms| assert_equal axioms, l.declaration_axioms(axiom + source)["example"], source }
+      native = l.declaration_axioms("example : 10 < 20 := by native_decide")["example"]
+      assert_equal 1, native.size
+      assert_includes native.first, "native_decide"
     end
   end
 
