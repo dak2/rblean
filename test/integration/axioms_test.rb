@@ -68,6 +68,24 @@ class AxiomsIntegrationTest < Minitest::Test
     end
   end
 
+  def test_declarations
+    source = <<~LEAN
+      def two := 2
+      theorem 𝕜 : two = 2 := rfl
+      def p : 1 = 1 := rfl
+      example : Nat := 1
+      example : 1 = 2 := sorry
+      example (p : Prop) (h : p) : p := h
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      expected = [["two", [], false], ["𝕜", [], true], ["p", [], true],
+                  ["example", [], false], ["example", ["sorryAx"], true], ["example", [], true]]
+      assert_equal(expected, l.declarations(source).map { |d| [d.name, d.axioms, d.proof?] })
+      assert_equal(expected, l.document("Decls.lean").declarations(source).map { |d| [d.name, d.axioms, d.proof?] })
+      assert_equal [], l.declarations("-- nothing")
+    end
+  end
+
   def test_declaration_axioms_under_strict
     RbLean.start(strict: true, timeout: 60) do |l|
       assert_equal({ "𝕜" => ["sorryAx"], "example" => ["sorryAx"] },

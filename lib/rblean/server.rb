@@ -88,6 +88,8 @@ module RbLean
 
     def axioms(name, source, timeout: nil) = axioms_in(self, name, source, timeout)
 
+    def declarations(source, timeout: nil) = declarations_in(self, source, timeout)
+
     def declaration_axioms(source, timeout: nil) = declaration_axioms_in(self, source, timeout)
 
     def eval(term, source, timeout: nil)
@@ -202,7 +204,13 @@ module RbLean
     def axioms_in(target, name, source, timeout) = timed("axioms") { print_axioms(target, name, source, timeout) }
 
     def declaration_axioms_in(target, source, timeout)
-      timed("declaration_axioms") { find_declaration_axioms(target, source, timeout) }
+      # Not one entry per name: a macro used twice declares the same name in two scopes.
+      timed("declaration_axioms") { find_declarations(target, source, timeout) }
+        .each_with_object({}) { |d, h| h[d.name] = h.fetch(d.name, []) | d.axioms }
+    end
+
+    def declarations_in(target, source, timeout)
+      timed("declarations") { find_declarations(target, source, timeout) }
     end
 
     def describe(name, source, method_name, timeout)
@@ -324,7 +332,7 @@ module RbLean
       printed.first.text[/: \[(.*)\]\z/m, 1].to_s.split(/,\s+/)
     end
 
-    def find_declaration_axioms(target, source, timeout)
+    def find_declarations(target, source, timeout)
       # Not import Lean before the whole source: Lean rejects the source's own imports after any other line.
       header, body = split_header(source.to_s)
       # Not under warningAsError: strict would turn the sorry warning this looks for into an error.
@@ -344,8 +352,7 @@ module RbLean
       output = result.infos.find { |m| m.line == last }
       raise Error, "axioms helper failed: #{error ? error.text : "no output"}" if error || output.nil?
 
-      # Not one entry per name: a macro used twice declares the same name in two scopes.
-      JSON.parse(output.text).each_with_object({}) { |(name, list), h| h[name] = h.fetch(name, []) | list }
+      JSON.parse(output.text).map { |name, axioms, proof| Declaration.new(name:, axioms:, proof:) }
     end
 
     def evaluate(source, action, timeout:, commands: "")
