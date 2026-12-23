@@ -1,6 +1,24 @@
 module RbLean
   def self.theorem: (Symbol | String name) { (**untyped) -> untyped } -> Theorem
 
+  class Server
+    def prove: (Theorem theorem, ?String source, ?timeout: Numeric?) -> Proof
+
+    private
+
+    def theorem_axioms: (String name, String text, Numeric? timeout) -> Array[String]
+  end
+
+  class Proof < Data
+    STANDARD_AXIOMS: Array[String]
+    attr_reader result: Result
+    attr_reader axioms: Array[String]
+
+    def self.new: (result: Result, axioms: Array[String]) -> Proof
+    def initialize: (result: Result, axioms: Array[String]) -> void
+    def proved?: () -> bool
+  end
+
   class Theorem < Data
     attr_reader name: String
     attr_reader variables: Hash[Symbol, String]

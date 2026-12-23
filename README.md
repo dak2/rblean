@@ -51,7 +51,7 @@ require "rblean/theorem"
 
 theorem = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }.where { m <= n }
 
-RbLean.elaborate(theorem).success?  # => true, Lean proved it
+RbLean.start { |lean| lean.prove(theorem).proved? }  # => true
 
 puts theorem.to_lean
 # theorem sub_add (n : Nat) (m : Nat) (h1 : m ≤ n) :
@@ -79,8 +79,13 @@ The proof is `grind`, which may look inside the functions the blocks call by nam
 
 ```ruby
 even = RbLean.theorem(:double_even) { |n: Nat| double(n) % 2 == 0 }
-even.by { simp [double] }
+proof = RbLean.start { |lean| lean.prove(even.by { simp [double] }, "def double (n : Nat) := 2 * n") }
+proof.proved?        # => true
+proof.axioms         # => ["propext"]
+proof.result.errors  # => []
 ```
+
+`prove` puts the Lean source given second before the theorem. `proved?` is true when Lean reports no error and the proof depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` is not proved.
 
 ### Keep a server running
 

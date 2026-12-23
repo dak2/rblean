@@ -27,6 +27,33 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_prove
+    axiom = "axiom double_even (n : Nat) : 2 * n % 2 = 0"
+    even = RbLean.theorem(:even) { |n: Nat| 2 * n % 2 == 0 } # rubocop:disable Style/EvenOdd, Style/NumericPredicate
+    RbLean.start do |lean|
+      proof = lean.prove(even)
+      assert_predicate proof, :proved?
+      assert_empty proof.axioms - RbLean::Proof::STANDARD_AXIOMS
+
+      sorry = lean.prove(even.by("sorry"))
+      assert_predicate sorry.result, :success?
+      assert_equal [false, ["sorryAx"]], [sorry.proved?, sorry.axioms]
+
+      assumed = lean.prove(even.by("exact double_even n"), axiom)
+      assert_equal [false, ["double_even"]], [assumed.proved?, assumed.axioms]
+
+      # `open` also brings in Classical.em, and `namespace` makes the theorem Demo.em
+      em = RbLean.theorem(:em) { |p: Prop| p || !p }.by("exact Classical.em p")
+      ["open Classical", "namespace Demo", "theorem em : True := trivial\nnamespace Demo\nopen Classical"].each do |source|
+        assert_equal RbLean::Proof::STANDARD_AXIOMS, lean.prove(em, source).axioms, source
+      end
+
+      failed = lean.prove(RbLean.theorem(:t) { |n: Nat| n == n + 1 })
+      assert_equal [false, []], [failed.proved?, failed.axioms]
+      assert_match(/grind/, failed.result.errors.first.text)
+    end
+  end
+
   private
 
   def assert_checks(lean, source) = assert_empty(lean.elaborate(source).errors)
