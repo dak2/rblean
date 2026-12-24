@@ -115,6 +115,15 @@ end
 
 An `example` has no name, so all of them share one entry, `"example"`, with every axiom they depend on.
 
+`declarations` lists the same declarations one by one, each `example` included, and says which are proofs: those whose type is a proposition.
+
+```ruby
+RbLean.start do |lean|
+  lean.declarations("def two := 2\nexample : two = 2 := rfl").map { |d| [d.name, d.proof?] }
+  # => [["two", false], ["example", true]]
+end
+```
+
 ### Read the goals of a proof
 
 A document is a named source that the server keeps open. `goals` returns the tactic goals at a position (1-based line and column), and `term_goal` the expected type of the term there.

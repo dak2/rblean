@@ -40,6 +40,8 @@ module RbLean
 
     def axioms(name, source, timeout: nil) = @server.__send__(:axioms_in, self, name, source, timeout)
 
+    def declarations(source, timeout: nil) = @server.__send__(:declarations_in, self, source, timeout)
+
     def declaration_axioms(source, timeout: nil) = @server.__send__(:declaration_axioms_in, self, source, timeout)
 
     # Waits for a call already running on this document, so its didClose cannot overtake that call's text.

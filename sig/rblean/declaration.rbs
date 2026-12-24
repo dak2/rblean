@@ -1,0 +1,9 @@
+module RbLean
+  class Declaration < Data
+    attr_reader name: String
+    attr_reader axioms: Array[String]
+    attr_reader proof: bool
+    def initialize: (name: String, axioms: Array[String], proof: bool) -> void
+    def proof?: () -> bool
+  end
+end

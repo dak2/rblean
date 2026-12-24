@@ -1,8 +1,9 @@
 namespace RbLeanAxioms
 open Lean Elab Command
 
-def listed (n : Name) : CoreM (Array String) :=
-  return (← collectAxioms n).map toString
+def entry (name : String) (n : Name) : CoreM Json := do
+  let proof ← (Meta.isProp (← getConstInfo n).type).run'
+  return Json.arr #[name, toJson ((← collectAxioms n).map toString), proof]
 
 def exampleKey : Name := `RbLeanAxioms.examples
 
@@ -18,16 +19,18 @@ partial def exampleEnvs : InfoTree → Array Environment
   | .hole _ => #[]
 
 def recordExamples : CommandElabM Unit := do
-  let envs := (← getInfoState).trees.toArray.flatMap exampleEnvs
-  let axioms ← envs.flatMapM fun env => liftCoreM <| withoutModifyingEnv do
-    setEnv env
-    env.constants.map₂.toList.filter (isExample ·.1) |>.toArray.flatMapM (listed ·.1)
-  -- Not empty: an example whose environment is missing would look proved.
-  let axioms := if envs.isEmpty then #[toString ``sorryAx] else axioms
+  -- Not all of them: the info tree holds the same environment several times.
+  let env? := ((← getInfoState).trees.toArray.flatMap exampleEnvs).back?
+  let entries ← match env? with
+    | some env => liftCoreM <| withoutModifyingEnv do
+      setEnv env
+      env.constants.map₂.toList.filter (isExample ·.1) |>.toArray.mapM (entry "example" ·.1)
+    -- Not empty: an example whose environment is missing would look proved.
+    | none => pure #[Json.arr #["example", toJson #["sorryAx"], false]]
   -- Not a message: `#guard_msgs` could swallow or change it.
   let name := exampleKey.num (← getEnv).constants.map₂.toList.length
   liftCoreM <| addDecl <| .defnDecl {
-    name, levelParams := [], type := mkConst ``String, value := mkStrLit (toJson axioms).compress
+    name, levelParams := [], type := mkConst ``String, value := mkStrLit (toJson entries).compress
     hints := .opaque, safety := .safe }
 
 @[command_elab Lean.Parser.Command.declaration, incremental]
@@ -44,12 +47,11 @@ def elabMutualExamples : CommandElab := fun stx => do
 
 def run (firstLine lastLine : Nat) : CommandElabM Json := do
   let mut decls := #[]
-  let mut examples : Option (Array String) := none
+  let mut examples := #[]
   for (n, c) in (← getEnv).constants.map₂.toList do
     if exampleKey.isPrefixOf n then
       if let some (.lit (.strVal s)) := c.value? then
-        let list ← ofExcept (Json.parse s >>= fromJson? (α := Array String))
-        examples := some ((examples.getD #[]) ++ list)
+        examples := examples.push (n, ← ofExcept (Json.parse s >>= Json.getArr?))
     -- Not every constant: Lean generates many (`P.mk.inj`, `f.eq_1`), and only declared ones have ranges.
     -- Not findDeclarationRanges?: it gives a generated `P.rec` the range of `P`.
     else if let some r ← findDeclarationRangesCore? n then
@@ -60,7 +62,7 @@ def run (firstLine lastLine : Nat) : CommandElabM Json := do
         decls := decls.push (r.range.pos, toString user, n)
   decls := decls.qsort fun (p, a, _) (q, b, _) =>
     p.line < q.line || (p.line == q.line && (p.column < q.column || (p.column == q.column && a < b)))
-  let entries ← decls.mapM fun (_, user, n) => return (user, ← liftCoreM (listed n))
-  return toJson (entries ++ (examples.map (("example", ·))).toArray)
+  let named ← decls.mapM fun (_, user, n) => liftCoreM (entry user n)
+  return Json.arr (named ++ (examples.qsort (·.1.quickLt ·.1)).flatMap (·.2))
 
 end RbLeanAxioms
