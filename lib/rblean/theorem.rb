@@ -2,6 +2,7 @@
 
 require_relative "../rblean"
 require_relative "internal/translator"
+require_relative "proof"
 
 module RbLean
   Theorem = Data.define(:name, :variables, :hypotheses, :conclusion, :functions, :tactics) do
@@ -39,6 +40,24 @@ module RbLean
       # Not only given: grind rejects the whole list for one constructor in it, such as Nat.succ.
       unfolds = functions.map { "try simp only [#{it}] at *" }
       "first\n| grind\n| #{given}\n| #{[*unfolds, "all_goals grind"].join("\n  ")}"
+    end
+  end
+
+  class Server
+    def prove(theorem, source = "", timeout: nil)
+      text = source.empty? ? theorem.to_lean : "#{source}\n#{theorem.to_lean}"
+      result = elaborate(text, timeout:)
+      # Not asked after an error: Lean may not have declared the theorem at all.
+      Proof.new(result:, axioms: result.success? ? theorem_axioms(theorem.name, text, timeout) : [])
+    end
+
+    private
+
+    def theorem_axioms(name, text, timeout)
+      axioms(name, text, timeout:)
+    rescue TermError
+      # Not _root_ first: in a namespace the source leaves open, it could name another theorem.
+      axioms("_root_.#{name}", text, timeout:)
     end
   end
 
