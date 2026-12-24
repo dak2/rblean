@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0](https://github.com/dak2/rblean/compare/v0.11.0...v0.12.0) (2026-12-24)
+
+
+### Features
+
+* build Lean theorems from Ruby expressions ([#126](https://github.com/dak2/rblean/issues/126)) ([4b9b2d6](https://github.com/dak2/rblean/commit/4b9b2d69ab7f837044f9cfca0cb7747a2ed17c49))
+* check that a theorem built in Ruby is proved ([#130](https://github.com/dak2/rblean/issues/130)) ([6767790](https://github.com/dak2/rblean/commit/6767790abcd9a258723600ab91c928255403ebd5))
+* list declarations and say which are proofs ([#128](https://github.com/dak2/rblean/issues/128)) ([9a0d737](https://github.com/dak2/rblean/commit/9a0d7370a797682e93fff11c2204bed81b5c58b3))
+
+
+### Bug Fixes
+
+* report every axiom an example depends on ([#127](https://github.com/dak2/rblean/issues/127)) ([4efe064](https://github.com/dak2/rblean/commit/4efe06473aee5b1eb2c42891b28fc82de329b021))
+
 ## [0.11.0](https://github.com/dak2/rblean/compare/v0.10.0...v0.11.0) (2026-12-22)
 
 
