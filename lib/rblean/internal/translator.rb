@@ -1,0 +1,237 @@
+# frozen_string_literal: true
+
+require "prism"
+
+module RbLean
+  module Internal
+    # Translates a block's source into a Lean term.
+    # Not by running the block: Ruby would evaluate `1 - 2` before Lean sees it, and `p || q` would leave q out.
+    class Translator
+      ATOM = 1024
+      APP = 1023
+      # Lean's own precedences: [symbol, level, left operand's minimum, right operand's minimum]
+      INFIX = {
+        :** => ["^", 75, 76, 75], :* => ["*", 70, 70, 71], :/ => ["/", 70, 70, 71], :% => ["%", 70, 70, 71],
+        :+ => ["+", 65, 65, 66], :- => ["-", 65, 65, 66],
+        :== => ["=", 50, 51, 51], :!= => ["≠", 50, 51, 51], :< => ["<", 50, 51, 51], :<= => ["≤", 50, 51, 51],
+        :> => [">", 50, 51, 51], :>= => ["≥", 50, 51, 51],
+        :and => ["∧", 35, 36, 35], :or => ["∨", 30, 31, 30], :implies => ["→", 25, 26, 25]
+      }.freeze
+      NAME = /\A[\p{L}_][\p{L}\p{N}_]*[?!]?\z/
+      private_constant :ATOM, :APP, :INFIX, :NAME
+
+      attr_reader :functions
+
+      def initialize(block, names: [], bare_names: false)
+        @binding = block.binding
+        @node = find(block)
+        @names = names.map(&:to_s)
+        @bare_names = bare_names
+        @functions = []
+      end
+
+      # The variables' types and the conclusion.
+      def statement
+        variables = typed_variables
+        [variables, term(single(@node.body || reject(@node)), 0)]
+      end
+
+      def conditions
+        reject(@node.parameters) if @node.parameters
+        conjuncts(single(@node.body || reject(@node))).map { term(it, 0) }
+      end
+
+      def tactics
+        reject(@node.parameters) if @node.parameters
+        body = @node.body
+        reject(body || @node) unless body.is_a?(Prism::StatementsNode)
+        body.body.map { term(it, 0) }.join("\n")
+      end
+
+      private
+
+      def typed_variables
+        return {} unless @node.parameters
+
+        list = @node.parameters.is_a?(Prism::BlockParametersNode) ? @node.parameters.parameters : reject(@node.parameters)
+        keywords = list ? list.keywords : []
+        reject(@node.parameters) if list.nil? || list.compact_child_nodes.size != keywords.size || @node.parameters.locals.any?
+        keywords.to_h do |k|
+          raise ArgumentError, "#{k.name} needs a Lean type, such as `#{k.name}: Nat`" unless k.is_a?(Prism::OptionalKeywordParameterNode)
+
+          type = type(k.value, 0)
+          @names << k.name.to_s
+          [k.name, type]
+        end
+      end
+
+      def type(node, level)
+        # Not only constants: Ruby has no syntax for a type such as `Nat → Nat`.
+        return level.zero? ? node.unescaped : "(#{node.unescaped})" if node.is_a?(Prism::StringNode)
+        return term(node, level) unless node.is_a?(Prism::CallNode) && node.name == :[] && node.receiver && node.arguments
+
+        text = [node.receiver, *node.arguments.arguments].map { type(it, ATOM) }.join(" ")
+        level > APP ? "(#{text})" : text
+      end
+
+      def conjuncts(node)
+        node = single(node.body || reject(node)) while node.is_a?(Prism::ParenthesesNode)
+        node.is_a?(Prism::AndNode) ? conjuncts(node.left) + conjuncts(node.right) : [node]
+      end
+
+      def find(block)
+        iseq = RubyVM::InstructionSequence.of(block)
+        path = block.source_location[0]
+        lines = iseq&.script_lines
+        source = lines ? lines.join : (File.read(path) if iseq && File.file?(path))
+        found = source ? blocks_at(source, iseq.to_a.dig(4, :code_location), absolute: lines.nil?) : []
+        # Not the first of several: in irb, blocks of one shape on different lines cannot be told apart.
+        found.uniq(&:slice).size == 1 ? found.first : raise(ArgumentError, "cannot read the block's source at #{block.source_location.join(":")}")
+      end
+
+      # Not Prism.find: it needs a file, and in one edited since it was loaded its node id may be another node's.
+      def blocks_at(source, where, absolute:)
+        # Not absolute in irb: it counts lines over the whole session, but keeps only the current input.
+        place = ->(line, column, last, last_column) { [absolute ? line : 0, column, last - line, last_column] }
+        # Not without the scope: a variable from an earlier irb input would parse as a method call.
+        nodes = [Prism.parse(source, scopes: absolute ? nil : [@binding.local_variables]).value]
+        # Not breadth_first_search_all: older Prism versions lack it.
+        nodes.each { nodes.concat(it.compact_child_nodes) }
+        nodes.select do |n|
+          next unless n.is_a?(Prism::BlockNode) || n.is_a?(Prism::LambdaNode)
+
+          l = n.location
+          line = l.start_line
+          column = l.start_column
+          # Not the lambda's own start: Ruby counts its location from the parameters, or from after `->` without any.
+          if n.is_a?(Prism::LambdaNode)
+            params = n.parameters
+            line, column = params.is_a?(Prism::BlockParametersNode) ? [params.location.start_line, params.location.start_column] : [line, column + 2]
+          end
+          place.(line, column, l.end_line, l.end_column) == place.(*where)
+        end
+      end
+
+      def parameters(node)
+        case node.parameters
+        when nil then []
+        when Prism::ItParametersNode then ["it"]
+        when Prism::BlockParametersNode
+          list = node.parameters.parameters
+          names = list ? list.requireds : []
+          # Not ignored: `|n; k|` hides an outer k, whose value would be used in its place.
+          reject(node.parameters) unless node.parameters.locals.empty?
+          # Not only the required ones: a default or a splat has no counterpart in Lean's `fun`.
+          reject(node.parameters) if list && list.compact_child_nodes.size != names.size
+          names.map { it.is_a?(Prism::RequiredParameterNode) ? it.name.to_s : reject(it) }
+        else reject(node.parameters)
+        end
+      end
+
+      def body(node, level = 0) = term(single(node.body || reject(node)), level)
+
+      def single(node)
+        return node unless node.is_a?(Prism::StatementsNode)
+
+        node.body.size == 1 ? node.body.first : reject(node)
+      end
+
+      def term(node, level)
+        text, own = translate_node(node)
+        own < level ? "(#{text})" : text
+      end
+
+      def translate_node(node)
+        case node
+        when Prism::ParenthesesNode then translate_node(single(node.body || reject(node)))
+        when Prism::AndNode then infix(:and, node.left, node.right)
+        when Prism::OrNode then infix(:or, node.left, node.right)
+        when Prism::CallNode then call(node)
+        when Prism::ItLocalVariableReadNode then ["it", ATOM]
+        when Prism::LocalVariableReadNode then variable(node)
+        when Prism::ConstantReadNode, Prism::ConstantPathNode then [node.slice.gsub("::", "."), ATOM]
+        when Prism::ArrayNode then ["[#{node.elements.map { term(it, 0) }.join(", ")}]", ATOM]
+        when Prism::IntegerNode then literal(node.value)
+        when Prism::StringNode then literal(node.unescaped)
+        when Prism::TrueNode then literal(true)
+        when Prism::FalseNode then literal(false)
+        else reject(node)
+        end
+      end
+
+      def infix(name, left, right)
+        symbol, level, left_level, right_level = INFIX.fetch(name)
+        ["#{term(left, left_level)} #{symbol} #{term(right, right_level)}", level]
+      end
+
+      def call(node)
+        args = node.arguments&.arguments || []
+        # Not a bare name: Lean would take a typo as a new implicit variable of the theorem.
+        return [node.name.to_s, ATOM] if node.variable_call? && (@bare_names || @names.include?(node.name.to_s))
+
+        reject(node) if node.safe_navigation? || node.variable_call?
+        return infix(node.name, node.receiver, args.first) if INFIX.key?(node.name) && node.receiver && args.size == 1 && !node.block
+
+        case node.name
+        when :! then ["¬#{term(node.receiver, ATOM)}", 40]
+        when :-@ then ["-#{term(node.receiver, 76)}", 75]
+        when :[] then args.size == 1 && !node.block ? ["#{receiver(node)}[#{term(args.first, 0)}]", ATOM] : reject(node)
+        when NAME then apply(node, args)
+        else reject(node)
+        end
+      end
+
+      def apply(node, args)
+        head = if !node.receiver then node.name.to_s
+               # Not `f.call`: `f.(x)` is Ruby's way to apply a function held in a variable.
+               elsif node.name == :call then receiver(node)
+               else "#{receiver(node)}.#{node.name}"
+               end
+        # Not a method on a value, such as `xs.map`: only Lean knows its type, and so its full name.
+        named = node.receiver ? constant?(node.receiver) : !@names.include?(head)
+        @functions << head if named
+        args = args.map { term(it, ATOM) }
+        args << function(node.block) if node.block
+        [[head, *args].join(" "), args.empty? ? ATOM : APP]
+      end
+
+      def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+
+      # Not `2.succ`: Lean reads the dot as a decimal point.
+      def receiver(node) = term(node.receiver, ATOM).then { it.match?(/\A\d/) ? "(#{it})" : it }
+
+      def function(node)
+        reject(node) unless node.is_a?(Prism::BlockNode)
+
+        params = parameters(node)
+        reject(node) if params.empty?
+        saved = @names
+        @names += params
+        "(fun #{params.join(" ")} => #{body(node)})"
+      ensure
+        @names = saved if saved
+      end
+
+      def variable(node)
+        name = node.name.to_s
+        # Not a Ruby value among the tactics: `simp [double]` names Lean's double.
+        return [name, ATOM] if @bare_names || @names.include?(name)
+
+        # Not reachable for a variable the block itself sets: an assignment is rejected before it.
+        literal(@binding.local_variable_get(name)) || reject(node)
+      end
+
+      def literal(value)
+        case value
+        when Integer then [value.to_s, value.negative? ? 75 : ATOM]
+        when true, false then [value.to_s, ATOM]
+        when String then ["\"#{value.gsub(/[\\"]/) { "\\#{it}" }}\"", ATOM]
+        end
+      end
+
+      def reject(node)
+        raise ArgumentError, "cannot translate `#{node.slice}` to Lean (line #{node.location.start_line})"
+      end
+    end
+  end
+end

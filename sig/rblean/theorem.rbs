@@ -1,0 +1,24 @@
+module RbLean
+  def self.theorem: (Symbol | String name) { (**untyped) -> untyped } -> Theorem
+
+  class Theorem < Data
+    attr_reader name: String
+    attr_reader variables: Hash[Symbol, String]
+    attr_reader hypotheses: Hash[Symbol, String]
+    attr_reader conclusion: String
+    attr_reader functions: Array[String]
+    attr_reader tactics: String?
+
+    def self.new: (name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?) -> Theorem
+    def initialize: (name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?) -> void
+    def with: (**untyped) -> Theorem
+    def where: () { () -> untyped } -> Theorem
+    def by: (?String? tactics) ?{ () -> untyped } -> Theorem
+    def to_lean: () -> String
+    def to_s: () -> String
+
+    private
+
+    def default_tactics: () -> String
+  end
+end
