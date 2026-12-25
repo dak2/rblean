@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 require_relative "../test_helper"
+require_relative "../support/lake_project"
+require "rbconfig"
+require "tempfile"
 require "rblean/theorem"
 
 class TheoremIntegrationTest < Minitest::Test
@@ -10,79 +13,79 @@ class TheoremIntegrationTest < Minitest::Test
     skip "lean not found" unless lean_available?
   end
 
-  def test_lean_checks_a_theorem
-    double = "def double (n : Nat) : Nat := 2 * n"
-    even = RbLean.theorem(:double_even) { |n: Nat| double(n) % 2 == 0 } # rubocop:disable Style/EvenOdd, Style/NumericPredicate
-    RbLean.start do |lean|
-      assert_checks(lean, RbLean.theorem(:map_length) { |xs: List[Nat], k: Nat| xs.map { |x| x + k }.length == xs.length })
-      assert_checks(lean, RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }.where { m <= n })
-      assert_checks(lean, RbLean.theorem(:first) { |xs: List[Nat]| xs[0] >= 0 }.where { xs.length > 0 }) # rubocop:disable Style/NumericPredicate, Style/ZeroLengthPredicate
-      assert_checks(lean, "#{double}\n#{even}")
-      assert_checks(lean, "#{double}\n#{RbLean.theorem(:t) { |n: Nat, m: Nat| double(n) == n + n && Nat.succ(m) != 0 }}")
-      assert_checks(lean, "def Demo.next (n : Nat) := n + 1\n#{RbLean.theorem(:t) { |n: Nat| Demo.next(n) == n + 1 }}")
-      assert_checks(lean, RbLean.theorem(:t) { |n: Nat, m: Nat| Nat.succ(n) == Nat.succ(m) }.where { n == m })
-      assert_checks(lean, "#{double}\n#{even.by { simp [double] }}")
-      refute_predicate lean.elaborate(RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }), :success?
-      refute_predicate lean.elaborate(RbLean.theorem(:truncated) { |n: Nat| n == n + (1 - 2 + 1) }), :success?
+  DOUBLE = "def double (n : Nat) : Nat := 2 * n"
+
+  def test_prove
+    RbLean.start do
+      assert_same true, RbLean.theorem(:map_length) { |xs: List[Nat], k: Nat| xs.map { |x| x + k }.length == xs.length }.prove
+      sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
+      assert_equal [false, true], [sub_add.prove, sub_add.where { m <= n }.prove]
+      assert_predicate RbLean.theorem(:first) { |xs: List[Nat]| xs[0] >= 0 }.where { xs.length > 0 }, :prove # rubocop:disable Style/NumericPredicate, Style/ZeroLengthPredicate
+      refute_predicate RbLean.theorem(:truncated) { |n: Nat| n == n + (1 - 2 + 1) }, :prove
+      assert_predicate RbLean.theorem(:t) { |n: Nat, m: Nat| Nat.succ(n) == Nat.succ(m) }.where { n == m }, :prove
     end
   end
 
-  def test_prove
-    axiom = "axiom double_even (n : Nat) : 2 * n % 2 = 0"
-    even = RbLean.theorem(:even) { |n: Nat| 2 * n % 2 == 0 } # rubocop:disable Style/EvenOdd, Style/NumericPredicate
-    RbLean.start do |lean|
-      assert_equal [true, true], [lean.prove(even), lean.prove!(even)]
-
-      assert_same false, lean.prove(even.by("sorry"))
-      error = assert_raises(RbLean::ProofError) { lean.prove!(even.by("sorry")) }
-      assert_equal ["even is proved only by assuming sorryAx", ["sorryAx"]], [error.message, error.axioms]
-      error = assert_raises(RbLean::ProofError) { lean.prove!(even.by("exact double_even n"), axiom) }
-      assert_equal ["double_even"], error.axioms
+  def test_prove_with_a_source
+    RbLean.start do
+      even = RbLean.theorem(:double_even, DOUBLE) { |n: Nat| double(n) % 2 == 0 } # rubocop:disable Style/EvenOdd, Style/NumericPredicate
+      assert_predicate even, :prove
+      assert_predicate even.by { simp [double] }, :prove
+      assert_predicate RbLean.theorem(:t, DOUBLE) { |n: Nat, m: Nat| double(n) == n + n && Nat.succ(m) != 0 }, :prove
+      assert_predicate RbLean.theorem(:t, "def Demo.next (n : Nat) := n + 1") { |n: Nat| Demo.next(n) == n + 1 }, :prove
 
       # `open` also brings in Classical.em, and `namespace` makes the theorem Demo.em
-      em = RbLean.theorem(:em) { |p: Prop| p || !p }.by("exact Classical.em p")
       ["open Classical", "namespace Demo", "theorem em : True := trivial\nnamespace Demo\nopen Classical"].each do |source|
-        assert lean.prove(em, source), source
+        assert_predicate RbLean.theorem(:em, source) { |p: Prop| p || !p }.by("exact Classical.em p"), :prove, source
       end
+    end
+  end
 
-      wrong = RbLean.theorem(:t) { |n: Nat| n == n + 1 }
-      assert_same false, lean.prove(wrong)
-      error = assert_raises(RbLean::ProofError) { lean.prove!(wrong) }
+  def test_prove_tells_the_reason
+    axiom = "axiom double_even (n : Nat) : 2 * n % 2 = 0"
+    RbLean.start do
+      even = RbLean.theorem(:even, axiom) { |n: Nat| 2 * n % 2 == 0 } # rubocop:disable Style/EvenOdd, Style/NumericPredicate
+      assert_same true, even.prove!
+      assert_same false, even.by("sorry").prove
+      error = assert_raises(RbLean::ProofError) { even.by("sorry").prove! }
+      assert_equal ["even is proved only by assuming sorryAx", ["sorryAx"]], [error.message, error.axioms]
+      assert_equal ["double_even"], assert_raises(RbLean::ProofError) { even.by("exact double_even n").prove! }.axioms
+
+      error = assert_raises(RbLean::ProofError) { RbLean.theorem(:t) { |n: Nat| n == n + 1 }.prove! }
       assert_match(/\At is not proved: .*grind/, error.message)
       refute_empty error.errors
     end
   end
 
   def test_prove_raises_for_what_is_not_a_failed_proof
-    double = RbLean.theorem(:t) { |n: Nat| double(n) == n + n }
     [false, true].each do |strict|
-      RbLean.start(strict:) do |lean|
-        assert_match(/double/, assert_raises(RbLean::TermError) { lean.prove(double) }.message)
-        error = assert_raises(RbLean::SourceError) { lean.prove(double, 'def double (n : Nat) : Nat := n + "a"') }
+      RbLean.start(strict:) do
+        twice = ->(source) { RbLean.theorem(:t, source) { |n: Nat| double(n) == n + n } }
+        assert_match(/double/, assert_raises(RbLean::TermError) { twice.("").prove }.message)
+        error = assert_raises(RbLean::SourceError) { twice.('def double (n : Nat) : Nat := n + "a"').prove }
         assert_equal 1, error.errors.first.line
-        assert_raises(RbLean::SourceError) { lean.prove(double, "def double (n : Nat) : Nat :=") }
-        assert_same false, lean.prove(double, "def double (n : Nat) : Nat := 3 * n")
-        assert lean.prove(RbLean.theorem(:t) { |n: Nat, m: Nat| n == n }) # rubocop:disable Lint/UnusedBlockArgument, Lint/BinaryOperatorWithIdenticalOperands
-        assert_equal "prove", assert_raises(RbLean::TimeoutError) { lean.prove(double, timeout: 0.0001) }.method_name
+        assert_raises(RbLean::SourceError) { twice.("def double (n : Nat) : Nat :=").prove }
+        assert_same false, twice.("def double (n : Nat) : Nat := 3 * n").prove
+        assert_predicate RbLean.theorem(:t) { |n: Nat, m: Nat| n == n }, :prove # rubocop:disable Lint/UnusedBlockArgument, Lint/BinaryOperatorWithIdenticalOperands
+        assert_equal "prove", assert_raises(RbLean::TimeoutError) { twice.(DOUBLE).prove(timeout: 0.0001) }.method_name
       end
     end
   end
 
   def test_counterexample
-    sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
     RbLean.start do |lean|
-      assert_equal({ n: 0, m: 1 }, lean.counterexample(sub_add))
-      assert_nil lean.counterexample(sub_add.where { m <= n })
-      assert_equal({ xs: [1] }, lean.counterexample(RbLean.theorem(:first) { |xs: List[Nat]| xs[0] == 0 }.where { xs.length > 0 })) # rubocop:disable Style/NumericPredicate, Style/ZeroLengthPredicate
-      assert_equal({}, lean.counterexample(RbLean.theorem(:t) { 1 == 2 }))
+      sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
+      assert_equal({ n: 0, m: 1 }, sub_add.counterexample)
+      assert_nil sub_add.where { m <= n }.counterexample
+      assert_equal({ xs: [1] }, RbLean.theorem(:first) { |xs: List[Nat]| xs[0] == 0 }.where { xs.length > 0 }.counterexample) # rubocop:disable Style/NumericPredicate, Style/ZeroLengthPredicate
+      assert_equal({}, RbLean.theorem(:t) { 1 == 2 }.counterexample)
       # The proof h has no value
-      assert_equal({ n: 1, m: 0 }, lean.counterexample(RbLean.theorem(:t) { |n: Nat, h: "n > 0", m: Nat| m > n })) # rubocop:disable Lint/UnusedBlockArgument
+      assert_equal({ n: 1, m: 0 }, RbLean.theorem(:t) { |n: Nat, h: "n > 0", m: Nat| m > n }.counterexample) # rubocop:disable Lint/UnusedBlockArgument
       # `open` also brings in Classical.em
-      assert_equal({ n: 1 }, lean.counterexample(RbLean.theorem(:em) { |n: Nat| n == 0 }, "open Classical")) # rubocop:disable Style/NumericPredicate
+      assert_equal({ n: 1 }, RbLean.theorem(:em, "open Classical") { |n: Nat| n == 0 }.counterexample) # rubocop:disable Style/NumericPredicate
 
       source = "structure Account where\n  balance : Nat\ndef withdraw (a : Account) (n : Nat) : Account := ⟨a.balance - n⟩"
-      kept = RbLean.theorem(:kept) { |a: Account, n: Nat| withdraw(a, n).balance + n == a.balance }
-      found = lean.counterexample(kept, source)
+      found = RbLean.theorem(:kept, source) { |a: Account, n: Nat| withdraw(a, n).balance + n == a.balance }.counterexample
       account = lean.bind("Account", source)
       assert_equal({ a: account.new(balance: 0), n: 1 }, found)
       assert_equal account.new(balance: 0), lean.bind("withdraw", source).(*found.values)
@@ -90,20 +93,41 @@ class TheoremIntegrationTest < Minitest::Test
   end
 
   def test_counterexample_lean_cannot_test
-    RbLean.start do |lean|
-      assert_raises(ArgumentError) { lean.counterexample(RbLean.theorem(:t) { |n: Nat| n == 0 }) { 1 } } # rubocop:disable Style/NumericPredicate
-      even = RbLean.theorem(:even) { |n: Nat| Exists { |k| n == 2 * k } }
-      assert_match(/Decidable/, assert_raises(RbLean::TermError) { lean.counterexample(even, "def one := 1\n") }.message)
+    RbLean.start do
+      even = RbLean.theorem(:even, "def one := 1\n") { |n: Nat| Exists { |k| n == 2 * k } }
+      assert_match(/Decidable/, assert_raises(RbLean::TermError) { even.counterexample }.message)
       em = RbLean.theorem(:em) { |p: Prop| p || !p }
-      assert_match(/argument p is a type/, assert_raises(RbLean::TermError) { lean.counterexample(em) }.message)
-      double = RbLean.theorem(:t) { |n: Nat| double(n) == 2 * n }
-      error = assert_raises(RbLean::SourceError) { lean.counterexample(double, 'def double (n : Nat) : Nat := n + "a"') }
-      assert_equal 1, error.errors.first.line
-      assert_equal "counterexample", assert_raises(RbLean::TimeoutError) { lean.counterexample(even, timeout: 0.001) }.method_name
+      assert_match(/argument p is a type/, assert_raises(RbLean::TermError) { em.counterexample }.message)
+      double = RbLean.theorem(:t, 'def double (n : Nat) : Nat := n + "a"') { |n: Nat| double(n) == 2 * n }
+      assert_equal 1, assert_raises(RbLean::SourceError) { double.counterexample }.errors.first.line
+      assert_equal "counterexample", assert_raises(RbLean::TimeoutError) { even.counterexample(timeout: 0.001) }.method_name
     end
   end
 
-  private
+  # Not in this process: the Lean that theorems share lives until Ruby exits, and other tests check that none is left.
+  def test_shares_one_lean_outside_a_block
+    script = <<~RUBY
+      require "rblean/theorem"
+      servers = -> { `ps -A -o ppid=,args=`.lines.count { it.to_i == Process.pid && it.include?("--server") } }
+      theorem = RbLean.theorem(:t) { |n: Nat| n + 0 == n }
+      p servers.()
+      p 4.times.map { Thread.new { theorem.prove } }.map(&:value), servers.()
+      p RbLean.start { [theorem.prove, servers.()] }, servers.()
+      Process.wait(fork { exit!(theorem.prove ? 0 : 1) })
+      p $?.success?, theorem.prove
+    RUBY
+    out, = Tempfile.create(["theorem", ".rb"]) do |f|
+      f.write(script)
+      f.close
+      Open3.capture2e(RbConfig.ruby, "-I", File.expand_path("../../lib", __dir__), f.path)
+    end
+    assert_equal ["0", "[true, true, true, true]", "1", "[true, 2]", "1", "true", "true"], out.lines(chomp: true)
+  end
 
-  def assert_checks(lean, source) = assert_empty(lean.elaborate(source).errors)
+  def test_uses_the_server_of_the_block
+    imported = RbLean.theorem(:t, "import Demo") { 1 + 1 == 2 }.by("exact two")
+    RbLean.start(project: LakeProject.path) do
+      assert_equal [true, true], [imported.prove, Thread.new { imported.prove }.value]
+    end
+  end
 end

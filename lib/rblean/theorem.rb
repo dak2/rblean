@@ -4,7 +4,7 @@ require_relative "../rblean"
 require_relative "internal/translator"
 
 module RbLean
-  Theorem = Data.define(:name, :variables, :hypotheses, :conclusion, :functions, :tactics) do
+  Theorem = Data.define(:source, :name, :variables, :hypotheses, :conclusion, :functions, :tactics) do
     def where(&block)
       raise ArgumentError, "where needs a block" unless block
 
@@ -25,6 +25,18 @@ module RbLean
     end
 
     alias_method :to_s, :to_lean
+
+    def prove(timeout: nil)
+      prove!(timeout:)
+    rescue ProofError
+      false
+    end
+
+    def prove!(timeout: nil) = RbLean.__send__(:theorem_server).__send__(:prove_theorem, self, timeout)
+
+    def counterexample(count: 100, random: Random.new, timeout: nil)
+      RbLean.__send__(:theorem_server).__send__(:theorem_counterexample, self, count:, random:, timeout:)
+    end
 
     private
 
@@ -57,17 +69,13 @@ module RbLean
     STANDARD_AXIOMS = %w[propext Classical.choice Quot.sound].freeze
     private_constant :STANDARD_AXIOMS
 
-    def prove(theorem, source = "", timeout: nil)
-      prove!(theorem, source, timeout:)
-    rescue ProofError
-      false
-    end
+    private
 
-    def prove!(theorem, source = "", timeout: nil)
-      text = theorem_text(theorem, source)
+    def prove_theorem(theorem, timeout)
+      text = theorem_text(theorem)
       errors = timed("prove") { elaborate(text, timeout:) }.errors
       unless errors.empty?
-        timed("prove") { check_statement(theorem, source, timeout) }
+        timed("prove") { check_statement(theorem, timeout) }
         raise ProofError.new(theorem.name, errors:)
       end
 
@@ -76,27 +84,15 @@ module RbLean
       axioms.empty? || raise(ProofError.new(theorem.name, axioms:))
     end
 
-    # Not in server.rb: only who requires rblean/theorem has theorems.
-    prepend(Module.new do
-      def counterexample(target, *source, **, &block)
-        return super unless target.is_a?(Theorem)
-        raise ArgumentError, "a theorem takes no block" if block
-
-        theorem_counterexample(target, *source, **)
-      end
-    end)
-
-    private
-
     # Not strict's warningAsError: an unused variable of the theorem would count as a failed proof.
-    def theorem_text(theorem, source) = "#{source}\nset_option warningAsError false\n#{theorem.to_lean}"
+    def theorem_text(theorem) = "#{theorem.source}\nset_option warningAsError false\n#{theorem.to_lean}"
 
     # Not false for these: a misspelled function would look like a theorem that does not hold.
-    def check_statement(theorem, source, timeout)
-      errors = elaborate(theorem_text(theorem.by("sorry"), source), timeout:).errors
+    def check_statement(theorem, timeout)
+      errors = elaborate(theorem_text(theorem.by("sorry")), timeout:).errors
       return if errors.empty?
 
-      in_source = elaborate(source, timeout:).errors
+      in_source = elaborate(theorem.source, timeout:).errors
       raise SourceError, in_source unless in_source.empty?
 
       raise TermError, errors.map(&:text).join("\n")
@@ -109,16 +105,17 @@ module RbLean
       axioms("_root_.#{name}", text, timeout:)
     end
 
-    def theorem_counterexample(theorem, source = "", timeout: nil, **)
+    def theorem_counterexample(theorem, count:, random:, timeout:)
+      source = theorem.source
       # Not the theorem's own name: under `open Classical`, em would also be Classical.em.
       name = "#{theorem.name}.counterexample"
       # Not without the last argument: counterexample gives it the block's result, which a theorem has no use for.
       binders = "#{theorem.__send__(:binders)} (_ : Bool)"
       text = -"#{source}\ndef #{name}#{binders} : Bool :=\n  decide (#{theorem.conclusion})"
       # Not bindings of its own: the values found must be of the classes bind gives for the caller's source.
-      key = -source.to_s
+      key = -source
       @bind_lock.synchronize { @bindings[text] = @bindings[key] ||= Internal::Bindings.new(key) }
-      found = counterexample(name, text, timeout:, **) { true }
+      found = counterexample(name, text, count:, random:, timeout:) { true }
       return unless found
 
       # Not every variable: one whose type is a proposition, such as `h: "n > 0"`, has no value.
@@ -126,17 +123,31 @@ module RbLean
       theorem.variables.keys.zip(info["params"]).reject { _2.key?("proof") }.map(&:first).zip(found.first).to_h
     rescue SourceError => e
       # Not a SourceError for the theorem's own lines: the caller's source does not have them.
-      raise if e.errors.any? { it.line <= source.to_s.count("\n") + 1 }
+      raise if e.errors.any? { it.line <= source.count("\n") + 1 }
 
       raise TermError, e.errors.map(&:text).join("\n")
     end
   end
 
-  def self.theorem(name, &block)
+  def self.theorem(name, source = "", &block)
     raise ArgumentError, "a theorem needs a block" unless block
 
     translator = Internal::Translator.new(block)
     variables, conclusion = translator.statement
-    Theorem.new(name: name.to_s, variables:, hypotheses: {}, conclusion:, functions: translator.functions.uniq, tactics: nil)
+    Theorem.new(source: source.to_s, name: name.to_s, variables:, hypotheses: {}, conclusion:,
+                functions: translator.functions.uniq, tactics: nil)
   end
+
+  @shared_lock = Mutex.new
+
+  # Not a server per call: starting Lean takes most of a second, and a proof on a running one about 10 ms.
+  # Not closed at exit: Lean ends when its stdin closes, and tests registered with at_exit may still prove.
+  def self.theorem_server
+    Fiber[:rblean_server] || @shared_lock.synchronize do
+      # Not the parent's after a fork: its pipes belong to the parent.
+      @shared = [Process.pid, Server.new] if @shared&.first != Process.pid
+      @shared.last
+    end
+  end
+  private_class_method :theorem_server
 end
