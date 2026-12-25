@@ -146,7 +146,7 @@ unsafe def defaults (names : Array Name) : MetaM Json := do
   Json.arr <$> names.mapM fun n => do
     try
       let ci ← getConstInfo n
-      let value ← instantiateValueLevelParams ci (ci.levelParams.map fun _ => levelZero)
+      let value ← instantiateValueLevelParams ci (ci.levelParams.map fun _ => Level.zero)
       return Json.arr #[← evalExpr Json (mkConst ``Json) (← mkAppM ``toJson #[value])]
     catch _ => return Json.arr #[]
 
