@@ -1,22 +1,25 @@
 module RbLean
   def self.theorem: (Symbol | String name) { (**untyped) -> untyped } -> Theorem
 
+  class ProofError < Error
+    attr_reader errors: Array[Message]
+    attr_reader axioms: Array[String]
+
+    def initialize: (String name, ?errors: Array[Message], ?axioms: Array[String]) -> void
+  end
+
   class Server
-    def prove: (Theorem theorem, ?String source, ?timeout: Numeric?) -> Proof
+    STANDARD_AXIOMS: Array[String]
+
+    def prove: (Theorem theorem, ?String source, ?timeout: Numeric?) -> bool
+    def prove!: (Theorem theorem, ?String source, ?timeout: Numeric?) -> true
 
     private
 
+    def theorem_text: (Theorem theorem, String source) -> String
+    def check_statement: (Theorem theorem, String source, Numeric? timeout) -> void
     def theorem_axioms: (String name, String text, Numeric? timeout) -> Array[String]
-  end
-
-  class Proof < Data
-    STANDARD_AXIOMS: Array[String]
-    attr_reader result: Result
-    attr_reader axioms: Array[String]
-
-    def self.new: (result: Result, axioms: Array[String]) -> Proof
-    def initialize: (result: Result, axioms: Array[String]) -> void
-    def proved?: () -> bool
+    def theorem_counterexample: (Theorem theorem, ?String source, ?timeout: Numeric?, **untyped) -> Hash[Symbol, untyped]?
   end
 
   class Theorem < Data
@@ -37,6 +40,7 @@ module RbLean
 
     private
 
+    def binders: () -> String
     def default_tactics: () -> String
   end
 end

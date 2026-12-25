@@ -51,7 +51,7 @@ require "rblean/theorem"
 
 theorem = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }.where { m <= n }
 
-RbLean.start { |lean| lean.prove(theorem).proved? }  # => true
+RbLean.start { |lean| lean.prove(theorem) }  # => true
 
 puts theorem.to_lean
 # theorem sub_add (n : Nat) (m : Nat) (h1 : m ≤ n) :
@@ -79,13 +79,26 @@ The proof is `grind`, which may look inside the functions the blocks call by nam
 
 ```ruby
 even = RbLean.theorem(:double_even) { |n: Nat| double(n) % 2 == 0 }
-proof = RbLean.start { |lean| lean.prove(even.by { simp [double] }, "def double (n : Nat) := 2 * n") }
-proof.proved?        # => true
-proof.axioms         # => ["propext"]
-proof.result.errors  # => []
+RbLean.start { |lean| lean.prove(even.by { simp [double] }, "def double (n : Nat) := 2 * n") }  # => true
 ```
 
-`prove` puts the Lean source given second before the theorem. `proved?` is true when Lean reports no error and the proof depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` is not proved.
+`prove` puts the Lean source given second before the theorem. It returns `true` when Lean accepts the proof and it depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` gives `false`. A mistake in the source raises `SourceError`, and one in the theorem's statement, such as an unknown function, `TermError`.
+
+`false` means that this proof did not work: the theorem may be false, or only need other tactics. `counterexample` looks for values that make it false, and `prove!` raises a `ProofError` that says why the proof failed:
+
+```ruby
+sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
+RbLean.start do |lean|
+  lean.prove(sub_add)                             # => false
+  lean.counterexample(sub_add)                    # => {n: 0, m: 1}
+  lean.counterexample(sub_add.where { m <= n })   # => nil
+
+  lean.prove!(sub_add.by("sorry"))
+  # RbLean::ProofError: sub_add is proved only by assuming sorryAx
+end
+```
+
+`counterexample` tries small generated values that satisfy every `where`, as it does [for Ruby code](#test-ruby-code-against-a-lean-property), so `nil` is not a proof. It raises `TermError` when Lean cannot decide a condition or the conclusion, such as `Exists { |k| n == 2 * k }`, or when a variable is a type, a proposition or a function.
 
 ### Keep a server running
 
