@@ -1,5 +1,9 @@
 module RbLean
-  def self.theorem: (Symbol | String name) { (**untyped) -> untyped } -> Theorem
+  self.@shared_lock: Mutex
+  self.@shared: [Integer, Server]?
+
+  def self.theorem: (Symbol | String name, ?(String | _ToS) source) { (**untyped) -> untyped } -> Theorem
+  def self.theorem_server: () -> Server
 
   class ProofError < Error
     attr_reader errors: Array[Message]
@@ -11,18 +15,17 @@ module RbLean
   class Server
     STANDARD_AXIOMS: Array[String]
 
-    def prove: (Theorem theorem, ?String source, ?timeout: Numeric?) -> bool
-    def prove!: (Theorem theorem, ?String source, ?timeout: Numeric?) -> true
-
     private
 
-    def theorem_text: (Theorem theorem, String source) -> String
-    def check_statement: (Theorem theorem, String source, Numeric? timeout) -> void
+    def prove_theorem: (Theorem theorem, Numeric? timeout) -> true
+    def theorem_text: (Theorem theorem) -> String
+    def check_statement: (Theorem theorem, Numeric? timeout) -> void
     def theorem_axioms: (String name, String text, Numeric? timeout) -> Array[String]
-    def theorem_counterexample: (Theorem theorem, ?String source, ?timeout: Numeric?, **untyped) -> Hash[Symbol, untyped]?
+    def theorem_counterexample: (Theorem theorem, count: Integer, random: Random, timeout: Numeric?) -> Hash[Symbol, untyped]?
   end
 
   class Theorem < Data
+    attr_reader source: String
     attr_reader name: String
     attr_reader variables: Hash[Symbol, String]
     attr_reader hypotheses: Hash[Symbol, String]
@@ -30,13 +33,16 @@ module RbLean
     attr_reader functions: Array[String]
     attr_reader tactics: String?
 
-    def self.new: (name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?) -> Theorem
-    def initialize: (name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?) -> void
+    def self.new: (source: String, name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?) -> Theorem
+    def initialize: (source: String, name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?) -> void
     def with: (**untyped) -> Theorem
     def where: () { () -> untyped } -> Theorem
     def by: (?String? tactics) ?{ () -> untyped } -> Theorem
     def to_lean: () -> String
     def to_s: () -> String
+    def prove: (?timeout: Numeric?) -> bool
+    def prove!: (?timeout: Numeric?) -> true
+    def counterexample: (?count: Integer, ?random: Random, ?timeout: Numeric?) -> Hash[Symbol, untyped]?
 
     private
 

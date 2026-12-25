@@ -42,18 +42,17 @@ RbLean.elaborate("#eval 6 * 7").infos.map(&:text)  # => ["42"]
 
 `r.warnings` and `r.infos` hold the other messages. Pass `strict: true` to turn warnings into errors.
 
-### Build a theorem in Ruby
+### Prove a theorem written in Ruby
 
-`RbLean.theorem` turns a block into a Lean theorem. Read it as "for every natural number `n` and `m`, `n - m + m == n`, where `m <= n`":
+`RbLean.theorem` turns a block into a Lean theorem, and `prove` asks Lean for a proof. Read this one as "for every natural number `n` and `m`, `n - m + m == n`, where `m <= n`":
 
 ```ruby
 require "rblean/theorem"
 
-theorem = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }.where { m <= n }
+sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }.where { m <= n }
+sub_add.prove  # => true
 
-RbLean.start { |lean| lean.prove(theorem) }  # => true
-
-puts theorem.to_lean
+puts sub_add.to_lean
 # theorem sub_add (n : Nat) (m : Nat) (h1 : m ≤ n) :
 #     n - m + m = n := by
 #   grind
@@ -75,30 +74,35 @@ The blocks are not run: RbLean reads their source and writes the same expression
 
 Method names are Lean's. A local variable outside the block that is not one of the theorem's stands for its integer, string or boolean value. Anything else raises `ArgumentError`.
 
-The proof is `grind`, which may look inside the functions the blocks call by name, such as `double`. When that fails, `by` takes the tactics, as a block or as Lean text:
+To use your own Lean definitions, pass their source after the name, as for `bind`. The proof is `grind`, which may look inside the functions the blocks call by name, such as `double`. When that fails, `by` takes the tactics, as a block or as Lean text:
 
 ```ruby
-even = RbLean.theorem(:double_even) { |n: Nat| double(n) % 2 == 0 }
-RbLean.start { |lean| lean.prove(even.by { simp [double] }, "def double (n : Nat) := 2 * n") }  # => true
+even = RbLean.theorem(:double_even, "def double (n : Nat) := 2 * n") { |n: Nat| double(n) % 2 == 0 }
+even.prove                       # => true
+even.by { simp [double] }.prove  # => true
 ```
 
-`prove` puts the Lean source given second before the theorem. It returns `true` when Lean accepts the proof and it depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` gives `false`. A mistake in the source raises `SourceError`, and one in the theorem's statement, such as an unknown function, `TermError`.
+`prove` returns `true` when Lean accepts the proof and it depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` gives `false`. A mistake in the source raises `SourceError`, and one in the theorem's statement, such as an unknown function, `TermError`.
 
 `false` means that this proof did not work: the theorem may be false, or only need other tactics. `counterexample` looks for values that make it false, and `prove!` raises a `ProofError` that says why the proof failed:
 
 ```ruby
 sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
-RbLean.start do |lean|
-  lean.prove(sub_add)                             # => false
-  lean.counterexample(sub_add)                    # => {n: 0, m: 1}
-  lean.counterexample(sub_add.where { m <= n })   # => nil
+sub_add.prove                            # => false
+sub_add.counterexample                   # => {n: 0, m: 1}
+sub_add.where { m <= n }.counterexample  # => nil
 
-  lean.prove!(sub_add.by("sorry"))
-  # RbLean::ProofError: sub_add is proved only by assuming sorryAx
-end
+sub_add.by("sorry").prove!
+# RbLean::ProofError: sub_add is proved only by assuming sorryAx
 ```
 
 `counterexample` tries small generated values that satisfy every `where`, as it does [for Ruby code](#test-ruby-code-against-a-lean-property), so `nil` is not a proof. It raises `TermError` when Lean cannot decide a condition or the conclusion, such as `Exists { |k| n == 2 * k }`, or when a variable is a type, a proposition or a function.
+
+The first call starts Lean, and later ones reuse it until Ruby exits. Inside a [`RbLean.start`](#keep-a-server-running) block, theorems use that block's server instead, so its options apply and Lean stops with the block:
+
+```ruby
+RbLean.start(project: "path/to/MyProject") { theorem.prove }
+```
 
 ### Keep a server running
 
