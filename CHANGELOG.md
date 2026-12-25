@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.13.0](https://github.com/dak2/rblean/compare/v0.12.0...v0.13.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* lean.prove(theorem, source) is now theorem.prove, and the source goes to RbLean.theorem(name, source). prove! and counterexample moved the same way.
+* prove returns true or false, and RbLean::Proof is gone. Use prove! for the reason.
+
+### Features
+
+* prove theorems without starting a server ([#134](https://github.com/dak2/rblean/issues/134)) ([b3a7ff9](https://github.com/dak2/rblean/commit/b3a7ff9f7476269e0dff85f7518b11df0c03badd))
+* return true or false from prove, and find a theorem's counterexample ([#133](https://github.com/dak2/rblean/issues/133)) ([a6f13ff](https://github.com/dak2/rblean/commit/a6f13ffe7397f18c5de64b721e4c745d6cf62fef))
+
+
+### Bug Fixes
+
+* let bind and counterexample run under strict on Lean 4.37 ([#131](https://github.com/dak2/rblean/issues/131)) ([cad138c](https://github.com/dak2/rblean/commit/cad138c03389e744c4db0d1f78cd989c89b07ac8))
+
 ## [0.12.0](https://github.com/dak2/rblean/compare/v0.11.0...v0.12.0) (2026-12-24)
 
 
