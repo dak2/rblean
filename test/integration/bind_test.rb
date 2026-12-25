@@ -496,6 +496,18 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_strict
+    source = <<~LEAN
+      structure 𝕜 where
+        n : Nat
+        m : Nat := 1
+      def 𝕜.total (k : 𝕜) (h : k.n > 0) : Nat := k.n + k.m
+    LEAN
+    RbLean.start(strict: true, timeout: 60) do |l|
+      assert_equal 3, l.bind("𝕜.total", source).(l.bind("𝕜", source).new(n: 2))
+    end
+  end
+
   def test_function_after_lean_dies
     RbLean.start(timeout: 60) do |l|
       f = l.bind("𝕜", "def 𝕜 (n : Nat) : Nat := n + 1")

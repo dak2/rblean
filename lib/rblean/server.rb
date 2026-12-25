@@ -360,6 +360,8 @@ module RbLean
       header, body = split_header(source.to_s)
       # Not after the source: a ToJson the source derives would already hold Lean's Float instance.
       text = "import Lean\n#{header}\n#{PRELUDE}\n#{body}\n"
+      # Not under strict's warningAsError: a warning in RbLean's own commands, such as a newer Lean's deprecation, is not the caller's.
+      commands = "section\nset_option warningAsError false\n#{commands}\nend"
       # Not left to the source: with stderrAsMessages off, a panic's report would not reach the message.
       result = elaborate("#{text}#{commands}\nset_option stderrAsMessages true in #eval #{action}\n", timeout:)
       first = text.count("\n") + 1
