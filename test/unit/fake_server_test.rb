@@ -27,6 +27,12 @@ class FakeServerTest < Minitest::Test
     end
   end
 
+  def test_axioms_raises_for_output_it_cannot_read
+    start_fake("unknown_axioms") do |s|
+      assert_match(/'t' uses sorryAx/, assert_raises(RbLean::Error) { s.axioms("t", "fine") }.message)
+    end
+  end
+
   def test_diagnostics_without_version_belong_to_latest
     start_fake("noversion") do |s|
       assert_equal 1, s.elaborate("error").errors.size
