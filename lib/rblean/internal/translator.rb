@@ -225,7 +225,8 @@ module RbLean
         case value
         when Integer then [value.to_s, value.negative? ? 75 : ATOM]
         when true, false then [value.to_s, ATOM]
-        when String then ["\"#{value.gsub(/[\\"]/) { "\\#{it}" }}\"", ATOM]
+        # Not raw line ends: Lean reads "\r\n" in its input as "\n", and `by` indents every line.
+        when String then ["\"#{value.gsub(/[\\"\r\n]/, "\r" => "\\r", "\n" => "\\n", "\"" => "\\\"", "\\" => "\\\\")}\"", ATOM]
         end
       end
 

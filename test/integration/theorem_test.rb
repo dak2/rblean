@@ -72,6 +72,12 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_strings_keep_their_line_ends
+    crlf = "\r\n"
+    theorem = RbLean.theorem(:t) { crlf == "\n" }
+    RbLean.start { assert_equal [false, {}], [theorem.prove, theorem.counterexample] }
+  end
+
   OFFSET = -1
 
   def test_rejects_unknown_names
