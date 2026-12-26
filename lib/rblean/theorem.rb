@@ -67,7 +67,9 @@ module RbLean
 
   class Server
     STANDARD_AXIOMS = %w[propext Classical.choice Quot.sound].freeze
-    private_constant :STANDARD_AXIOMS
+    # Not Lean's default: a misspelled name or a Ruby constant would become a variable that stands for any value.
+    NO_AUTO_IMPLICIT = "set_option autoImplicit false"
+    private_constant :STANDARD_AXIOMS, :NO_AUTO_IMPLICIT
 
     private
 
@@ -85,7 +87,7 @@ module RbLean
     end
 
     # Not strict's warningAsError: an unused variable of the theorem would count as a failed proof.
-    def theorem_text(theorem) = "#{theorem.source}\nset_option warningAsError false\n#{theorem.to_lean}"
+    def theorem_text(theorem) = "#{theorem.source}\nset_option warningAsError false\n#{NO_AUTO_IMPLICIT}\n#{theorem.to_lean}"
 
     # Not false for these: a misspelled function would look like a theorem that does not hold.
     def check_statement(theorem, timeout)
@@ -111,7 +113,7 @@ module RbLean
       name = "#{theorem.name}.counterexample"
       # Not without the last argument: counterexample gives it the block's result, which a theorem has no use for.
       binders = "#{theorem.__send__(:binders)} (_ : Bool)"
-      text = -"#{source}\ndef #{name}#{binders} : Bool :=\n  decide (#{theorem.conclusion})"
+      text = -"#{source}\n#{NO_AUTO_IMPLICIT}\ndef #{name}#{binders} : Bool :=\n  decide (#{theorem.conclusion})"
       # Not bindings of its own: the values found must be of the classes bind gives for the caller's source.
       key = -source
       @bind_lock.synchronize { @bindings[text] = @bindings[key] ||= Internal::Bindings.new(key) }
@@ -126,6 +128,10 @@ module RbLean
       raise if e.errors.any? { it.line <= source.count("\n") + 1 }
 
       raise TermError, e.errors.map(&:text).join("\n")
+    rescue TermError
+      # Not bind's error alone: an unknown type in the statement reads there as one that has no JSON.
+      timed("counterexample") { check_statement(theorem, timeout) }
+      raise
     end
   end
 

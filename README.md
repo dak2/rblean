@@ -72,7 +72,7 @@ The blocks are not run: RbLean reads their source and writes the same expression
 | `xs.map { \|x\| x + 1 }.length` | `(xs.map (fun x => x + 1)).length` |
 | `xs[i]` | `xs[i]`, which needs `i` in bounds |
 
-Method names are Lean's. A local variable outside the block that is not one of the theorem's stands for its integer, string or boolean value. Anything else raises `ArgumentError`.
+Method names are Lean's. A local variable outside the block that is not one of the theorem's stands for its integer, string or boolean value; a constant is a Lean name, not Ruby's value. Anything else raises `ArgumentError`.
 
 To use your own Lean definitions, pass their source after the name, as for `bind`. The proof is `grind`, which may look inside the functions the blocks call by name, such as `double`. When that fails, `by` takes the tactics, as a block or as Lean text:
 
@@ -82,7 +82,7 @@ even.prove                       # => true
 even.by { simp [double] }.prove  # => true
 ```
 
-`prove` returns `true` when Lean accepts the proof and it depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` gives `false`. A mistake in the source raises `SourceError`, and one in the theorem's statement, such as an unknown function, `TermError`.
+`prove` returns `true` when Lean accepts the proof and it depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` gives `false`. A mistake in the source raises `SourceError`, and one in the theorem's statement, such as an unknown name, `TermError`. Declare type variables too: `|a: Type, xs: List[a]|`.
 
 `false` means that this proof did not work: the theorem may be false, or only need other tactics. `counterexample` looks for values that make it false, and `prove!` raises a `ProofError` that says why the proof failed:
 
