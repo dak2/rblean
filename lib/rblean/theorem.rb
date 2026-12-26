@@ -47,11 +47,17 @@ module RbLean
       return "grind" if functions.empty?
 
       given = "grind [#{functions.join(", ")}]"
-      return "first | grind | #{given}" if functions.size == 1
-
       # Not only given: grind rejects the whole list for one constructor in it, such as Nat.succ.
-      unfolds = functions.map { "try simp only [#{it}] at *" }
-      "first\n| grind\n| #{given}\n| #{[*unfolds, "all_goals grind"].join("\n  ")}"
+      unfold = [*functions.map { "try simp only [#{it}] at *" }, "all_goals grind"].join("\n  ") if functions.size > 1
+      # Not only one kind: induction on a variable misses `fib n`, and fun_induction calls whose arguments are not variables.
+      inductions = [*variables.keys.map { "induction #{it}#{generalizing(it)}" }, *functions.map { "fun_induction #{it}" }]
+      "first\n| #{["grind", given, unfold, *inductions.map { "(#{it} <;> #{given})" }].compact.join("\n| ")}"
+    end
+
+    def generalizing(name)
+      # Not a variable that the type names, such as the `a` of `List a`: Lean rejects it.
+      others = variables.keys.reject { it == name || variables[name].match?(/(?<![\p{L}\p{N}_])#{it}(?![\p{L}\p{N}_])/) }
+      " generalizing #{others.join(" ")}" unless others.empty?
     end
   end
 

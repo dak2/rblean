@@ -77,7 +77,7 @@ The blocks are not run: RbLean reads their source and writes the same expression
 
 Method names are Lean's. A local variable outside the block that is not one of the theorem's stands for its integer, string or boolean value; a constant is a Lean name, not Ruby's value. Anything else raises `ArgumentError`.
 
-To use your own Lean definitions, pass their source after the name, as for `bind`. The proof is `grind`, which may look inside the functions the blocks call by name, such as `double`. When that fails, `by` takes the tactics, as a block or as Lean text:
+To use your own Lean definitions, pass their source after the name, as for `bind`. The proof is `grind`, which may look inside the functions the blocks call by name, such as `double`, and do induction, for recursive ones. When that fails, `by` takes the tactics, as a block or as Lean text:
 
 ```ruby
 even = RbLean.theorem(:double_even, "def double (n : Nat) := 2 * n") { |n: Nat| double(n) % 2 == 0 }
