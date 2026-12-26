@@ -87,6 +87,19 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_nil_and_splats
+    RbLean.start do
+      assert_predicate RbLean.theorem(:t) { |xs: List[Nat]| xs.head? == nil }.where { xs.length == 0 }, :prove # rubocop:disable Style/NilComparison, Style/NumericPredicate, Style/ZeroLengthPredicate
+      assert_equal({ o: nil }, RbLean.theorem(:t) { |o: Option[Nat]| o != nil }.counterexample) # rubocop:disable Style/NonNilCheck
+      assert_same false, RbLean.theorem(:t) { |none: Option[Nat]| none == nil }.prove # rubocop:disable Style/NilComparison
+      assert_predicate RbLean.theorem(:t) { |xs: List[Nat], ys: List[Nat], x: Nat| [x, *xs, *ys].length == xs.length + ys.length + 1 }, :prove
+      # Not one pair: [0] and [1] are a counterexample in either order.
+      found = RbLean.theorem(:t) { |xs: List[Nat], ys: List[Nat]| [*xs, *ys] == [*ys, *xs] }.counterexample
+      refute_equal found[:xs] + found[:ys], found[:ys] + found[:xs]
+      assert_raises(RbLean::TermError) { RbLean.theorem(:t) { |s: String, t: String| [*s, *t] == [*s, *t] }.prove } # rubocop:disable Lint/BinaryOperatorWithIdenticalOperands
+    end
+  end
+
   def test_strings_keep_their_line_ends
     crlf = "\r\n"
     theorem = RbLean.theorem(:t) { crlf == "\n" }
