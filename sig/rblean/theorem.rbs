@@ -49,5 +49,6 @@ module RbLean
 
     def binders: () -> String
     def default_tactics: () -> String
+    def generalizing: (Symbol name) -> String?
   end
 end

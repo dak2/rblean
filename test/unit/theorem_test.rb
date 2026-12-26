@@ -9,7 +9,12 @@ class TheoremTest < Minitest::Test
     assert_equal <<~LEAN, theorem.to_lean
       theorem sub_add (n : Nat) (m : Nat) (h1 : m ≤ n) (h2 : n > 1) (h3 : even m) :
           n - m + m = n := by
-        first | grind | grind [even]
+        first
+        | grind
+        | grind [even]
+        | (induction n generalizing m <;> grind [even])
+        | (induction m generalizing n <;> grind [even])
+        | (fun_induction even <;> grind [even])
     LEAN
   end
 
@@ -33,7 +38,16 @@ class TheoremTest < Minitest::Test
       | try simp only [Demo.double] at *
         try simp only [List.range] at *
         all_goals grind
+      | (induction n generalizing xs <;> grind [Demo.double, List.range])
+      | (induction xs generalizing n <;> grind [Demo.double, List.range])
+      | (fun_induction Demo.double <;> grind [Demo.double, List.range])
+      | (fun_induction List.range <;> grind [Demo.double, List.range])
     LEAN
+  end
+
+  def test_induction_keeps_the_variables_its_type_names
+    theorem = RbLean.theorem(:t) { |a: Type, ab: Nat, xs: List[a]| len(xs) == ab }
+    assert_includes theorem.to_lean, "(induction xs generalizing ab <;>"
   end
 
   def test_types
@@ -50,7 +64,7 @@ class TheoremTest < Minitest::Test
 
   def test_tactics
     theorem = RbLean.theorem(:t) { |n: Nat| double(n) == n + n }
-    assert_includes theorem.to_lean, "  first | grind | grind [double]\n"
+    assert_includes theorem.to_lean, "  | grind [double]\n  | (induction n <;>"
     assert_equal("simp [double, Nat.add_comm]\nexact (f h1)\nomega", theorem.by do
       simp [double, Nat.add_comm]
       exact f(h1)

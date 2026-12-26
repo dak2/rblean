@@ -41,6 +41,33 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_prove_by_induction
+    source = <<~LEAN
+      def sum : List Nat → Nat
+        | [] => 0
+        | x :: xs => x + sum xs
+      def sumTo : Nat → Nat → Nat
+        | 0, acc => acc
+        | n + 1, acc => sumTo n (acc + n + 1)
+      def fib : Nat → Nat
+        | 0 => 0
+        | 1 => 1
+        | n + 2 => fib n + fib (n + 1)
+      def len {α : Type} : List α → Nat
+        | [] => 0
+        | _ :: xs => 1 + len xs
+    LEAN
+    RbLean.start do
+      assert_predicate RbLean.theorem(:t, source) { |ys: List[Nat], xs: List[Nat]| sum([*xs, *ys]) == sum(xs) + sum(ys) }, :prove
+      # The accumulator changes in the recursive call
+      assert_predicate RbLean.theorem(:t, source) { |n: Nat, a: Nat| 2 * sumTo(n, a) == (2 * a) + (n * (n + 1)) }, :prove
+      # Two base cases
+      assert_predicate RbLean.theorem(:t, source) { |n: Nat| fib(n) > 0 }.where { n > 0 }, :prove # rubocop:disable Style/NumericPredicate
+      assert_predicate RbLean.theorem(:t, source) { |a: Type, xs: List[a], ys: List[a]| len([*xs, *ys]) == len(xs) + len(ys) }, :prove
+      refute_predicate RbLean.theorem(:t, source) { |xs: List[Nat], ys: List[Nat]| sum([*xs, *ys]) == sum(xs) }, :prove
+    end
+  end
+
   def test_prove_tells_the_reason
     axiom = "axiom double_even (n : Nat) : 2 * n % 2 = 0"
     RbLean.start do
