@@ -72,6 +72,23 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  OFFSET = -1
+
+  def test_rejects_unknown_names
+    RbLean.start do
+      {
+        "OFFSET" => RbLean.theorem(:t) { |n: Nat| n + OFFSET >= n },
+        "Natt" => RbLean.theorem(:t) { |xs: List[Natt]| xs.reverse.reverse == xs },
+        "limt" => RbLean.theorem(:t, "set_option autoImplicit true") { |n: Nat| limt(n) == n }
+      }.each do |name, theorem|
+        %i[prove counterexample].each do |method|
+          assert_match(/Unknown identifier `#{name}`/, assert_raises(RbLean::TermError) { theorem.public_send(method) }.message)
+        end
+      end
+      assert_predicate RbLean.theorem(:t) { |a: Type, xs: List[a]| xs.reverse.reverse == xs }, :prove
+    end
+  end
+
   def test_counterexample
     RbLean.start do |lean|
       sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
