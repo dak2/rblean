@@ -72,6 +72,21 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_conditionals
+    RbLean.start do
+      clip = RbLean.theorem(:clip) { |n: Nat| (n > 10 ? 9 : n) <= 10 }
+      assert_equal [true, nil], [clip.prove, clip.counterexample]
+      # False only in the else branch
+      theorem = RbLean.theorem(:t) { |n: Nat| (n == 0 ? 0 : 1) == 0 } # rubocop:disable Style/NumericPredicate
+      assert_equal [false, { n: 1 }], [theorem.prove, theorem.counterexample]
+      assert_predicate RbLean.theorem(:t) { |b: Bool, n: Nat| b ? n + 1 > n : n >= 0 }, :prove
+      at = RbLean.theorem(:t) { |xs: List[Nat], i: Nat| (i < xs.length ? xs[i] : 0) >= 0 }
+      assert_equal [true, nil], [at.prove, at.counterexample]
+      # Ruby's truthiness is not Lean's
+      assert_raises(RbLean::TermError) { RbLean.theorem(:t) { |n: Nat| (n ? 1 : 0) == 1 }.prove }
+    end
+  end
+
   def test_strings_keep_their_line_ends
     crlf = "\r\n"
     theorem = RbLean.theorem(:t) { crlf == "\n" }

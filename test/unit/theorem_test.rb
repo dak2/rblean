@@ -84,6 +84,16 @@ class TheoremTest < Minitest::Test
     assert_equal('a = "𝕜\\\\\\"\\r\\n"', show { |a: A| a == text })
   end
 
+  # rubocop:disable-next Style/NestedTernaryOperator, Style/TernaryParentheses, Style/ConditionalAssignment, Style/NumericPredicate, Style/OneLineConditional
+  def test_conditionals
+    assert_equal("(if a > b then 1 else a) + 1 = a", show { |a: A, b: A| (a > b ? 1 : a) + 1 == a })
+    assert_equal("if a = 1 then b = 1 else if a = 2 then b = 2 else b = 3",
+                 show { |a: A, b: A| if a == 1 then b == 1 elsif a == 2 then b == 2 else b == 3 end })
+    assert_equal("f (if (if a then b else a) then (if b then 1 else 2) else 3) = [if a then 1 else 2]",
+                 show { |a: A, b: A| f((a ? b : a) ? (b ? 1 : 2) : 3) == [a ? 1 : 2] })
+    assert_equal("(if _ : b < a.length then a[b] else 0) = 0", show { |a: A, b: A| (b < a.length ? a[b] : 0) == 0 })
+  end
+
   def test_reads_a_lambda
     assert_equal("a = 1", show(&->(a: A) { a == 1 }))
     assert_equal("a = 1", show(&-> (a: A) { a == 1 })) # rubocop:disable Layout/SpaceInLambdaLiteral
@@ -105,8 +115,8 @@ class TheoremTest < Minitest::Test
   def test_rejects_what_it_cannot_translate
     assert_rejected("cannot translate `c`") { |a: A| a == c }
     assert_rejected("cannot translate `a & b`") { |a: A, b: A| a & b }
-    assert_rejected("cannot translate `a ? b : a`") { |a: A, b: A| (a ? b : a) == b }
     assert_rejected("cannot translate `a if b`") { |a: A, b: A| a if b }
+    assert_rejected("cannot translate `if a then b else end`") { |a: A, b: A| if a then b else end } # rubocop:disable Style/EmptyElse
     assert_rejected("cannot translate `x = a") do |a: A|
       x = a
       x == a

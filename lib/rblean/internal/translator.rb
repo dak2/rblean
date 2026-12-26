@@ -146,6 +146,7 @@ module RbLean
         when Prism::ParenthesesNode then translate_node(single(node.body || reject(node)))
         when Prism::AndNode then infix(:and, node.left, node.right)
         when Prism::OrNode then infix(:or, node.left, node.right)
+        when Prism::IfNode then conditional(node)
         when Prism::CallNode then call(node)
         when Prism::ItLocalVariableReadNode then ["it", ATOM]
         when Prism::LocalVariableReadNode then variable(node)
@@ -162,6 +163,16 @@ module RbLean
       def infix(name, left, right)
         symbol, level, left_level, right_level = INFIX.fetch(name)
         ["#{term(left, left_level)} #{symbol} #{term(right, right_level)}", level]
+      end
+
+      def conditional(node)
+        otherwise = node.subsequent || reject(node)
+        otherwise = single(otherwise.statements || reject(node)) if otherwise.is_a?(Prism::ElseNode)
+        condition = term(node.predicate, 1)
+        branches = [term(single(node.statements || reject(node)), 1), term(otherwise, 0)]
+        # Not always `if _ :`: only an index needs the condition, as the proof that it is in bounds.
+        proof = "_ : " if branches.any? { it.include?("[") }
+        ["if #{proof}#{condition} then #{branches.join(" else ")}", 0]
       end
 
       def call(node)
