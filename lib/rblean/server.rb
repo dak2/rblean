@@ -329,7 +329,12 @@ module RbLean
       # Not merged: under `open`, a name can resolve to several constants and Lean prints each.
       raise TermError, "#print axioms #{name} gave #{printed.size} results" unless printed.size == 1
 
-      printed.first.text[/: \[(.*)\]\z/m, 1].to_s.split(/,\s+/)
+      output = printed.first.text
+      return [] if output.end_with?("does not depend on any axioms")
+
+      # Not [] for any other text: a proof by sorry would pass as one without axioms.
+      list = output[/depends on axioms: \[(.*)\]\z/m, 1] || raise(Error, "cannot read the axioms of #{name} from Lean's output: #{output}")
+      list.split(/,\s+/)
     end
 
     def find_declarations(target, source, timeout)

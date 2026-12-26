@@ -27,6 +27,11 @@ publish = lambda do |uri|
     diagnostics << { "range" => { "start" => { "line" => 0, "character" => 0 }, "end" => { "line" => 0, "character" => 0 } },
                      "severity" => 3, "message" => "client answered" }
   end
+  if MODE == "unknown_axioms"
+    last = doc[:text].count("\n") - 1
+    diagnostics << { "range" => { "start" => { "line" => last, "character" => 0 }, "end" => { "line" => last, "character" => 0 } },
+                     "severity" => 3, "message" => "'t' uses sorryAx" }
+  end
   params = { "uri" => uri, "diagnostics" => diagnostics }
   params["version"] = doc[:version] unless MODE == "noversion"
   transport.write({ "jsonrpc" => "2.0", "method" => "textDocument/publishDiagnostics", "params" => params })
