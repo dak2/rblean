@@ -68,6 +68,24 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_prove_using_a_theorem
+    source = "def rev : List Nat → List Nat\n  | [] => []\n  | x :: xs => rev xs ++ [x]"
+    rev_append = RbLean.theorem(:rev_append, source) { |xs: List[Nat], ys: List[Nat]| rev([*xs, *ys]) == [*rev(ys), *rev(xs)] }
+    rev_rev = RbLean.theorem(:rev_rev, source) { |xs: List[Nat]| rev(rev(xs)) == xs }
+    RbLean.start do
+      assert_equal [false, true], [rev_rev.prove, rev_rev.using(rev_append).prove]
+      thrice = RbLean.theorem(:thrice, source) { |xs: List[Nat]| rev(rev(rev(xs))) == rev(xs) }
+      assert_predicate thrice.using(rev_rev.using(rev_append)).by { simp [rev_rev] }, :prove
+      error = assert_raises(RbLean::ProofError) { rev_rev.using(rev_append.by("sorry")).prove! }
+      assert_equal "rev_append is proved only by assuming sorryAx", error.message
+      # False, and so it would prove anything
+      wrong = RbLean.theorem(:wrong, source) { |xs: List[Nat]| rev(xs) == xs }
+      assert_match(/\Awrong is not proved/, assert_raises(RbLean::ProofError) { rev_rev.using(wrong).prove! }.message)
+      # Two theorems of one name
+      assert_match(/already/, assert_raises(RbLean::TermError) { rev_rev.using(rev_append.with(name: "rev_rev")).prove }.message)
+    end
+  end
+
   def test_prove_tells_the_reason
     axiom = "axiom double_even (n : Nat) : 2 * n % 2 = 0"
     RbLean.start do

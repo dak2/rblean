@@ -19,6 +19,7 @@ module RbLean
     private
 
     def prove_theorem: (Theorem theorem, Numeric? timeout) -> true
+    def prove_alone: (Theorem theorem, Numeric? timeout) -> true
     def theorem_text: (Theorem theorem) -> String
     def check_statement: (Theorem theorem, Numeric? timeout) -> void
     def theorem_axioms: (String name, String text, Numeric? timeout) -> Array[String]
@@ -33,11 +34,13 @@ module RbLean
     attr_reader conclusion: String
     attr_reader functions: Array[String]
     attr_reader tactics: String?
+    attr_reader lemmas: Array[Theorem]
 
-    def self.new: (source: String, name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?) -> Theorem
-    def initialize: (source: String, name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?) -> void
+    def self.new: (source: String, name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?, lemmas: Array[Theorem]) -> Theorem
+    def initialize: (source: String, name: String, variables: Hash[Symbol, String], hypotheses: Hash[Symbol, String], conclusion: String, functions: Array[String], tactics: String?, lemmas: Array[Theorem]) -> void
     def with: (**untyped) -> Theorem
     def where: () { () -> untyped } -> Theorem
+    def using: (*Theorem theorems) -> Theorem
     def by: (?String? tactics) ?{ () -> untyped } -> Theorem
     def to_lean: () -> String
     def to_s: () -> String
@@ -48,6 +51,8 @@ module RbLean
     private
 
     def binders: () -> String
+    def dependencies: (?Array[Theorem] found) -> Array[Theorem]
+    def declaration: () -> String
     def default_tactics: () -> String
     def generalizing: (Symbol name) -> String?
   end
