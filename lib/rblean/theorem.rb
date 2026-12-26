@@ -4,7 +4,7 @@ require_relative "../rblean"
 require_relative "internal/translator"
 
 module RbLean
-  Theorem = Data.define(:source, :name, :variables, :hypotheses, :conclusion, :functions, :tactics) do
+  Theorem = Data.define(:source, :name, :variables, :hypotheses, :conclusion, :functions, :tactics, :lemmas) do
     def where(&block)
       raise ArgumentError, "where needs a block" unless block
 
@@ -14,15 +14,23 @@ module RbLean
       with(hypotheses: hypotheses.merge(added), functions: functions | translator.functions)
     end
 
+    def using(*theorems)
+      theorems.each do |t|
+        raise ArgumentError, "using needs theorems, not #{t.inspect}" unless t.is_a?(Theorem)
+        # Not both sources: two that define the same function would clash, or give the lemma another meaning.
+        raise ArgumentError, "#{t.name} has another Lean source than #{name}" unless [*t.dependencies, t].all? { ["", source].include?(it.source) }
+      end
+      with(lemmas: lemmas + theorems)
+    end
+
     def by(tactics = nil, &block)
       raise ArgumentError, "give either Lean text or a block" if tactics.nil? == block.nil?
 
       with(tactics: tactics || Internal::Translator.new(block, bare_names: true).tactics)
     end
 
-    def to_lean
-      "theorem #{name}#{binders} :\n    #{conclusion} := by\n#{(tactics || default_tactics).gsub(/^(?=.)/, "  ").chomp}\n"
-    end
+    # Not &:declaration: it cannot call a protected method.
+    def to_lean = [*dependencies, self].map { it.declaration }.join("\n") # rubocop:disable Style/SymbolProc
 
     alias_method :to_s, :to_lean
 
@@ -38,15 +46,34 @@ module RbLean
       RbLean.__send__(:theorem_server).__send__(:theorem_counterexample, self, count:, random:, timeout:)
     end
 
+    protected
+
+    # Each once, after the ones it uses itself.
+    # Not flat_map and uniq: theorems that share lemmas would be walked once per path between them.
+    def dependencies(found = [])
+      lemmas.each do |t|
+        next if found.include?(t)
+
+        t.dependencies(found)
+        found << t
+      end
+      found
+    end
+
+    def declaration
+      "theorem #{name}#{binders} :\n    #{conclusion} := by\n#{(tactics || default_tactics).gsub(/^(?=.)/, "  ").chomp}\n"
+    end
+
     private
 
     def binders = [*variables, *hypotheses].map { |n, type| " (#{n} : #{type})" }.join
 
     # Not plain grind alone: it does not look inside a definition of the source unless told to.
     def default_tactics
-      return "grind" if functions.empty?
+      known = functions | lemmas.map(&:name)
+      return "grind" if known.empty?
 
-      given = "grind [#{functions.join(", ")}]"
+      given = "grind [#{known.join(", ")}]"
       # Not only given: grind rejects the whole list for one constructor in it, such as Nat.succ.
       unfold = [*functions.map { "try simp only [#{it}] at *" }, "all_goals grind"].join("\n  ") if functions.size > 1
       # Not only one kind: induction on a variable misses `fib n`, and fun_induction calls whose arguments are not variables.
@@ -80,6 +107,12 @@ module RbLean
     private
 
     def prove_theorem(theorem, timeout)
+      # Not only the theorem: its error would not name the lemma that is not proved.
+      theorem.__send__(:dependencies).each { prove_alone(it, timeout) }
+      prove_alone(theorem, timeout)
+    end
+
+    def prove_alone(theorem, timeout)
       text = theorem_text(theorem)
       errors = timed("prove") { elaborate(text, timeout:) }.errors
       unless errors.empty?
@@ -97,7 +130,8 @@ module RbLean
 
     # Not false for these: a misspelled function would look like a theorem that does not hold.
     def check_statement(theorem, timeout)
-      errors = elaborate(theorem_text(theorem.by("sorry")), timeout:).errors
+      assumed = theorem.__send__(:dependencies).map { it.with(tactics: "sorry", lemmas: []) }
+      errors = elaborate(theorem_text(theorem.with(tactics: "sorry", lemmas: assumed)), timeout:).errors
       return if errors.empty?
 
       in_source = elaborate(theorem.source, timeout:).errors
@@ -147,7 +181,7 @@ module RbLean
     translator = Internal::Translator.new(block)
     variables, conclusion = translator.statement
     Theorem.new(source: source.to_s, name: name.to_s, variables:, hypotheses: {}, conclusion:,
-                functions: translator.functions.uniq, tactics: nil)
+                functions: translator.functions.uniq, tactics: nil, lemmas: [])
   end
 
   @shared_lock = Mutex.new

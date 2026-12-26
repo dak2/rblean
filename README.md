@@ -85,6 +85,17 @@ even.prove                       # => true
 even.by { simp [double] }.prove  # => true
 ```
 
+A proof may need another theorem. `using` states it first and lets the proof use it. Both are proved, so an unproved one gives `false`:
+
+```ruby
+rev = "def rev : List Nat → List Nat\n  | [] => []\n  | x :: xs => rev xs ++ [x]"
+rev_append = RbLean.theorem(:rev_append, rev) { |xs: List[Nat], ys: List[Nat]| rev([*xs, *ys]) == [*rev(ys), *rev(xs)] }
+rev_rev = RbLean.theorem(:rev_rev, rev) { |xs: List[Nat]| rev(rev(xs)) == xs }
+
+rev_rev.prove                    # => false
+rev_rev.using(rev_append).prove  # => true
+```
+
 `prove` returns `true` when Lean accepts the proof and it depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` gives `false`. A mistake in the source raises `SourceError`, and one in the theorem's statement, such as an unknown name, `TermError`. Declare type variables too: `|a: Type, xs: List[a]|`.
 
 `false` means that this proof did not work: the theorem may be false, or only need other tactics. `counterexample` looks for values that make it false, and `prove!` raises a `ProofError` that says why the proof failed:

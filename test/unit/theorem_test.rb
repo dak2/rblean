@@ -62,6 +62,21 @@ class TheoremTest < Minitest::Test
     assert_includes RbLean.theorem(:t) { |fs: List["Nat → Nat"]| fs == fs.reverse }.to_lean, "(fs : List (Nat → Nat))"
   end
 
+  def test_using
+    first = RbLean.theorem(:first) { |n: Nat| n == n } # rubocop:disable Lint/BinaryOperatorWithIdenticalOperands
+    second = RbLean.theorem(:second) { |n: Nat| n + 1 > n }.using(first)
+    theorem = RbLean.theorem(:third, "def one := 1") { 1 == 1 }.using(second, first) # rubocop:disable Lint/BinaryOperatorWithIdenticalOperands
+    assert_equal %w[first second third], theorem.to_lean.scan(/^theorem (\w+)/).flatten
+    assert_includes theorem.to_lean, "  | grind [second, first]\n"
+    assert_raises(ArgumentError) { second.using("first") }
+    assert_match(/third has another Lean source than second/, assert_raises(ArgumentError) { second.using(theorem) }.message)
+  end
+
+  def test_using_states_a_shared_theorem_once
+    all = (1..30).each_with_object([]) { |i, found| found << RbLean.theorem("t#{i}") { 1 + 1 == 2 }.using(*found) }
+    assert_equal (1..30).map { "t#{it}" }, all.last.to_lean.scan(/^theorem (\w+)/).flatten
+  end
+
   def test_tactics
     theorem = RbLean.theorem(:t) { |n: Nat| double(n) == n + n }
     assert_includes theorem.to_lean, "  | grind [double]\n  | (induction n <;>"
