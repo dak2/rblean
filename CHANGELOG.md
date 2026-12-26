@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.14.0](https://github.com/dak2/rblean/compare/v0.13.0...v0.14.0) (2026-12-26)
+
+
+### Features
+
+* prove theorems about recursive functions by induction ([#142](https://github.com/dak2/rblean/issues/142)) ([651df15](https://github.com/dak2/rblean/commit/651df15748694f80f905940598855d9e40e1f026))
+* write conditionals in a theorem ([#140](https://github.com/dak2/rblean/issues/140)) ([4948eba](https://github.com/dak2/rblean/commit/4948eba6995f978dc642bba640ca67568287e5ed))
+* write nil and splats in a theorem ([#141](https://github.com/dak2/rblean/issues/141)) ([6c73ea6](https://github.com/dak2/rblean/commit/6c73ea60d37a89ff6046199a21461c42a028f65c))
+
+
+### Bug Fixes
+
+* keep line ends in a theorem's strings ([#138](https://github.com/dak2/rblean/issues/138)) ([1de641b](https://github.com/dak2/rblean/commit/1de641bc3342d9f5fa87f2eabcc703646efe2164))
+* raise when Lean's axiom output cannot be read ([#139](https://github.com/dak2/rblean/issues/139)) ([78f1301](https://github.com/dak2/rblean/commit/78f13015d2105e52f0ebda8b844b0ef3518cdb12))
+* reject unknown names in a theorem ([#135](https://github.com/dak2/rblean/issues/135)) ([95493b5](https://github.com/dak2/rblean/commit/95493b5fd157b58f78b30ef2238bddb1af1de8e2))
+
 ## [0.13.0](https://github.com/dak2/rblean/compare/v0.12.0...v0.13.0) (2026-12-25)
 
 
