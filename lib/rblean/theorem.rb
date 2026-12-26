@@ -26,16 +26,16 @@ module RbLean
 
     alias_method :to_s, :to_lean
 
-    def prove(timeout: nil)
-      prove!(timeout:)
+    def prove(server: nil, timeout: nil)
+      prove!(server:, timeout:)
     rescue ProofError
       false
     end
 
-    def prove!(timeout: nil) = RbLean.__send__(:theorem_server).__send__(:prove_theorem, self, timeout)
+    def prove!(server: nil, timeout: nil) = (server || RbLean.__send__(:theorem_server)).__send__(:prove_theorem, self, timeout)
 
-    def counterexample(count: 100, random: Random.new, timeout: nil)
-      RbLean.__send__(:theorem_server).__send__(:theorem_counterexample, self, count:, random:, timeout:)
+    def counterexample(server: nil, count: 100, random: Random.new, timeout: nil)
+      (server || RbLean.__send__(:theorem_server)).__send__(:theorem_counterexample, self, count:, random:, timeout:)
     end
 
     private

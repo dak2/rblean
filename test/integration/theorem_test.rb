@@ -130,4 +130,14 @@ class TheoremIntegrationTest < Minitest::Test
       assert_equal [true, true], [imported.prove, Thread.new { imported.prove }.value]
     end
   end
+
+  def test_uses_the_given_server
+    lean = RbLean.start(project: LakeProject.path)
+    imported = RbLean.theorem(:t, "import Demo") { |n: Nat| n == 0 }.where { n > 0 } # rubocop:disable Style/NumericPredicate
+    assert_equal [false, { n: 1 }], [imported.prove(server: lean), imported.counterexample(server: lean)]
+    # Not the block's: it has no Demo.
+    RbLean.start { assert_same true, imported.where { n == 0 }.prove!(server: lean) } # rubocop:disable Style/NumericPredicate
+  ensure
+    lean&.close
+  end
 end

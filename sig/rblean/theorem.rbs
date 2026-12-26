@@ -40,9 +40,9 @@ module RbLean
     def by: (?String? tactics) ?{ () -> untyped } -> Theorem
     def to_lean: () -> String
     def to_s: () -> String
-    def prove: (?timeout: Numeric?) -> bool
-    def prove!: (?timeout: Numeric?) -> true
-    def counterexample: (?count: Integer, ?random: Random, ?timeout: Numeric?) -> Hash[Symbol, untyped]?
+    def prove: (?server: Server?, ?timeout: Numeric?) -> bool
+    def prove!: (?server: Server?, ?timeout: Numeric?) -> true
+    def counterexample: (?server: Server?, ?count: Integer, ?random: Random, ?timeout: Numeric?) -> Hash[Symbol, untyped]?
 
     private
 
