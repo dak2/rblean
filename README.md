@@ -69,6 +69,8 @@ The blocks are not run: RbLean reads their source and writes the same expression
 | `==`, `!=`, `<=`, `>=`, `**` | `=`, `≠`, `≤`, `≥`, `^` |
 | `&&`, `\|\|`, `!`, `p.implies(q)` | `∧`, `∨`, `¬`, `→` |
 | `c ? a : b`, `if c then a else b end` | `if c then a else b` |
+| `[x, *xs, *ys]` | `([x] ++ xs ++ ys : List _)` |
+| `nil` | `Option.none` |
 | `double(n)`, `List.range(n)` | `double n`, `List.range n` |
 | `xs.map { \|x\| x + 1 }.length` | `(xs.map (fun x => x + 1)).length` |
 | `xs[i]` | `xs[i]`, which needs `i` in bounds |

@@ -151,9 +151,11 @@ module RbLean
         when Prism::ItLocalVariableReadNode then ["it", ATOM]
         when Prism::LocalVariableReadNode then variable(node)
         when Prism::ConstantReadNode, Prism::ConstantPathNode then [node.slice.gsub("::", "."), ATOM]
-        when Prism::ArrayNode then ["[#{node.elements.map { term(it, 0) }.join(", ")}]", ATOM]
+        when Prism::ArrayNode then array(node)
         when Prism::IntegerNode then literal(node.value)
         when Prism::StringNode then literal(node.unescaped)
+        # Not `none`: a variable of that name would take its place.
+        when Prism::NilNode then ["Option.none", ATOM]
         when Prism::TrueNode then literal(true)
         when Prism::FalseNode then literal(false)
         else reject(node)
@@ -163,6 +165,19 @@ module RbLean
       def infix(name, left, right)
         symbol, level, left_level, right_level = INFIX.fetch(name)
         ["#{term(left, left_level)} #{symbol} #{term(right, right_level)}", level]
+      end
+
+      def array(node)
+        parts = node.elements.chunk_while { |a, b| !a.is_a?(Prism::SplatNode) && !b.is_a?(Prism::SplatNode) }.map do |chunk|
+          splat = chunk.first
+          next "[#{chunk.map { term(it, 0) }.join(", ")}]" unless splat.is_a?(Prism::SplatNode)
+
+          term(splat.expression || reject(node), 66)
+        end
+        return [parts.first || "[]", ATOM] if node.elements.none?(Prism::SplatNode)
+
+        # Not without the type: `[*s, *t]` of two strings would become the string `s ++ t`.
+        ["(#{parts.join(" ++ ")} : List _)", ATOM]
       end
 
       def conditional(node)

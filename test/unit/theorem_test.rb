@@ -94,6 +94,12 @@ class TheoremTest < Minitest::Test
     assert_equal("(if _ : b < a.length then a[b] else 0) = 0", show { |a: A, b: A| (b < a.length ? a[b] : 0) == 0 })
   end
 
+  def test_nil_and_splats
+    assert_equal("a.head? = Option.none", show { |a: A| a.head? == nil }) # rubocop:disable Style/NilComparison
+    assert_equal("([1, 2] ++ a ++ (b + a) ++ [3] : List _) = []", show { |a: A, b: A| [1, 2, *a, *(b + a), 3] == [] })
+    assert_equal("(a : List _) = a", show { |a: A| [*a] == a })
+  end
+
   def test_reads_a_lambda
     assert_equal("a = 1", show(&->(a: A) { a == 1 }))
     assert_equal("a = 1", show(&-> (a: A) { a == 1 })) # rubocop:disable Layout/SpaceInLambdaLiteral
