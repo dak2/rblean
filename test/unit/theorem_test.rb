@@ -79,6 +79,11 @@ class TheoremTest < Minitest::Test
     assert_equal("a.all (fun it => it = (2).succ)", show { |a: A| a.all { it == 2.succ } })
   end
 
+  def test_escapes_strings
+    text = "𝕜\\\"\r\n"
+    assert_equal('a = "𝕜\\\\\\"\\r\\n"', show { |a: A| a == text })
+  end
+
   def test_reads_a_lambda
     assert_equal("a = 1", show(&->(a: A) { a == 1 }))
     assert_equal("a = 1", show(&-> (a: A) { a == 1 })) # rubocop:disable Layout/SpaceInLambdaLiteral
