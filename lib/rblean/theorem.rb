@@ -24,19 +24,14 @@ module RbLean
 
     alias_method :to_s, :to_lean
 
+    # Not through prove!: looking for the reason takes a second or more, which false does not tell.
     def prove(lemma: nil, timeout: nil)
-      prove!(lemma:, timeout:)
+      attempt(lemma, timeout, explain: false)
     rescue ProofError
       false
     end
 
-    def prove!(lemma: nil, timeout: nil)
-      # Not Array(): it would take a Hash for a list of pairs.
-      lemmas = (lemma.is_a?(Array) ? lemma : [lemma].compact).map { usable(it) }
-      theorems = [*lemmas, self]
-      lemmas.each_with_index { |t, i| theorems.drop(i + 1).each { it.reject_name_of(t) } }
-      RbLean.__send__(:theorem_server).__send__(:prove_theorem, theorems, timeout)
-    end
+    def prove!(lemma: nil, timeout: nil) = attempt(lemma, timeout, explain: true)
 
     def counterexample(count: 100, random: Random.new, timeout: nil)
       RbLean.__send__(:theorem_server).__send__(:theorem_counterexample, self, count:, random:, timeout:)
@@ -51,6 +46,14 @@ module RbLean
     end
 
     private
+
+    def attempt(lemma, timeout, explain:)
+      # Not Array(): it would take a Hash for a list of pairs.
+      lemmas = (lemma.is_a?(Array) ? lemma : [lemma].compact).map { usable(it) }
+      theorems = [*lemmas, self]
+      lemmas.each_with_index { |t, i| theorems.drop(i + 1).each { it.reject_name_of(t) } }
+      RbLean.__send__(:theorem_server).__send__(:prove_theorem, theorems, timeout, explain:)
+    end
 
     def usable(lemma)
       raise ArgumentError, "lemma needs a theorem, not #{lemma.class}" unless lemma.is_a?(Theorem)
@@ -85,10 +88,11 @@ module RbLean
       plain, simp, *searches = ["grind", "(simp_all; done)", *searches].map { with_lemmas ? with_lemmas.(it) : it }
       # Not only named: grind rejects the whole list for one constructor in it, such as Nat.succ.
       unfold = [*functions.map { "try simp only [#{it}] at *" }, "all_goals #{plain}"].join("\n  ") if functions.size > 1
-      # Not only one kind: induction on a variable misses `fib n`, and fun_induction calls whose arguments are not variables.
-      inductions = [*variables.keys.map { "induction #{it}#{generalizing(it)}" }, *functions.map { "fun_induction #{it}" }]
       [plain, simp, *unfold, *searches.flat_map { |search| [search, *inductions.map { "(#{it} <;> #{search})" }] }].uniq
     end
+
+    # Not only one kind: induction on a variable misses `fib n`, and fun_induction calls whose arguments are not variables.
+    def inductions = [*variables.keys.map { "induction #{it}#{generalizing(it)}" }, *functions.map { "fun_induction #{it}" }]
 
     def generalizing(name)
       # Not a variable that the type names, such as the `a` of `List a`: Lean rejects it.
@@ -100,12 +104,17 @@ module RbLean
   end
 
   class ProofError < Error
-    attr_reader :errors, :axioms
+    attr_reader :errors, :axioms, :counterexample
 
-    def initialize(name, errors: [], axioms: [])
+    def initialize(name, errors: [], axioms: [], counterexample: nil, reason: errors.map(&:text).join("\n"))
       @errors = errors.freeze
       @axioms = axioms.freeze
-      super(axioms.empty? ? "#{name} is not proved: #{errors.map(&:text).join("\n")}" : "#{name} is proved only by assuming #{axioms.join(", ")}")
+      @counterexample = counterexample
+      values = counterexample&.map { |k, v| "#{k} = #{v.inspect}" }&.join(", ")
+      super(if axioms.any? then "#{name} is proved only by assuming #{axioms.join(", ")}"
+            elsif values then ["#{name} is false", *(values unless values.empty?)].join(" for ")
+            else "#{name} is not proved: #{reason}"
+            end)
     end
   end
 
@@ -117,10 +126,10 @@ module RbLean
 
     private
 
-    def prove_theorem(theorems, timeout)
+    def prove_theorem(theorems, timeout, explain:)
       reject_added_hypotheses(theorems.last.source, timeout)
       # Not only the last: its error would not name the lemma that is not proved.
-      theorems.each_index.map { prove_last(theorems.take(it + 1), timeout) }.last
+      theorems.each_index.map { prove_last(theorems.take(it + 1), timeout, explain:) }.last
     end
 
     # Not left to the proof: Lean adds what the source's open section includes, such as `variable (h : False)`, to each theorem.
@@ -133,18 +142,51 @@ module RbLean
       raise TermError, "the source adds a hypothesis to every theorem: `#{added.sub(/ →\z|,\z/, "")}`. End its section, or omit it" if added
     end
 
-    def prove_last(theorems, timeout)
+    def prove_last(theorems, timeout, explain:)
       theorem = theorems.last
       text = theorem_text(theorems)
       errors = timed("prove") { elaborate(text, timeout:) }.errors
       unless errors.empty?
         timed("prove") { check_statement(theorems, timeout) }
-        raise ProofError.new(theorem.name, errors:)
+        raise ProofError.new(theorem.name, errors:, **(explain ? failure(theorems, timeout) : {}))
       end
 
       # Not success? alone: Lean accepts a proof by sorry, or from any axiom the source declares.
       axioms = timed("prove") { theorem_axioms(theorem.name, text, timeout) } - STANDARD_AXIOMS
       axioms.empty? || raise(ProofError.new(theorem.name, axioms:))
+    end
+
+    def failure(theorems, timeout)
+      theorem = theorems.last
+      counterexample = attempted { theorem_counterexample(theorem, count: 100, random: Random.new, timeout:) }
+      return { counterexample: } if counterexample
+      return {} if theorem.tactics
+
+      # Not grind's error: it says only that grind failed.
+      left = attempted { goal_left(theorems, timeout) }
+      return { reason: "the default tactics are not enough. Give it a lemma, or tactics with `by`" } unless left
+
+      { reason: "Lean cannot show this step, which may be the lemma it needs\n#{left}" }
+    end
+
+    # Not raised: the failed proof is the error to report, not the search for its reason.
+    def attempted
+      yield
+    rescue Error
+      nil
+    end
+
+    # The shortest, as each induction leaves its own.
+    def goal_left(theorems, timeout)
+      *lemmas, theorem = theorems
+      # Not without a definition: the step then only repeats the theorem for `n + 1`.
+      return if theorem.source.empty?
+
+      goals = theorem.__send__(:inductions).flat_map do |induction|
+        elaborate(theorem_text([*lemmas, theorem.by("#{induction} <;> simp_all +locals")]), timeout:).errors.map(&:text)
+      end
+      # Not the names' daggers: they mark a name that a tactic cannot use, not a part of it.
+      goals.filter_map { it[/\Aunsolved goals\n(.*)/m, 1]&.delete("✝") }.min_by(&:size)
     end
 
     # Not strict's warningAsError: an unused variable of the theorem would count as a failed proof.

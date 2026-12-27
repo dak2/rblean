@@ -146,7 +146,7 @@ class TheoremIntegrationTest < Minitest::Test
     wrong = RbLean.theorem(:wrong, source) { |n: Nat| double(n) == n }
     RbLean.start do
       refute theorem.prove(lemma: wrong)
-      assert_match(/\Awrong is not proved/, assert_raises(RbLean::ProofError) { theorem.prove!(lemma: wrong) }.message)
+      assert_match(/\Awrong is false for n = /, assert_raises(RbLean::ProofError) { theorem.prove!(lemma: wrong) }.message)
       error = assert_raises(RbLean::ProofError) { theorem.prove!(lemma: wrong.by("sorry")) }
       assert_equal "wrong is proved only by assuming sorryAx", error.message
       # Two theorems of one name
@@ -164,9 +164,24 @@ class TheoremIntegrationTest < Minitest::Test
       assert_equal ["even is proved only by assuming sorryAx", ["sorryAx"]], [error.message, error.axioms]
       assert_equal ["double_even"], assert_raises(RbLean::ProofError) { even.by("exact double_even n").prove! }.axioms
 
-      error = assert_raises(RbLean::ProofError) { RbLean.theorem(:t) { |n: Nat| n == n + 1 }.prove! }
-      assert_match(/\At is not proved: ./, error.message)
+      error = assert_raises(RbLean::ProofError) { RbLean.theorem(:t) { |n: Nat, m: Nat| n + m < n }.prove! }
+      assert_match(/\At is false for n = \d+, m = \d+\z/, error.message)
+      assert_equal %i[n m], error.counterexample.keys
       refute_empty error.errors
+      assert_equal "u is false", assert_raises(RbLean::ProofError) { RbLean.theorem(:u) { 1 == 2 }.prove! }.message
+    end
+  end
+
+  def test_prove_tells_what_is_left_of_a_true_theorem
+    source = "def reverse : List Nat → List Nat\n  | [] => []\n  | x :: xs => reverse xs ++ [x]"
+    theorem = RbLean.theorem(:twice, source) { |xs: List[Nat]| reverse(reverse(xs)) == xs }
+    message = ->(t) { assert_raises(RbLean::ProofError) { t.prove! }.message }
+    RbLean.start do
+      assert_match(/\Atwice is not proved: Lean cannot show this step.*⊢ reverse \(reverse \w+ \+\+ \[\w+\]\) = /m, message.(theorem))
+      assert_match(/\Atwice is not proved: .*rfl/m, message.(theorem.by("rfl")))
+      # No values to try for a proposition
+      half = RbLean.theorem(:half) { |n: Nat| Exists { |k| n == 2 * k || n == (2 * k) + 1 } }
+      assert_match(/default tactics are not enough/, message.(half))
     end
   end
 
