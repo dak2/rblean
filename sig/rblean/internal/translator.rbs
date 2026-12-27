@@ -28,6 +28,8 @@ module RbLean
       def term: (untyped node, Integer level) -> String
       def translate_node: (untyped node) -> [String, Integer]
       def infix: (Symbol name, untyped left, untyped right) -> [String, Integer]
+      def integer: (untyped node) -> Integer?
+      def unary: (untyped node, Array[untyped] args) -> [String, Integer]
       def array: (untyped node) -> [String, Integer]
       def conditional: (untyped node) -> [String, Integer]
       def call: (untyped node) -> [String, Integer]
