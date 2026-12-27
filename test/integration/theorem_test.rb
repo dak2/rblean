@@ -21,7 +21,6 @@ class TheoremIntegrationTest < Minitest::Test
       sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
       assert_equal [false, true], [sub_add.prove, sub_add.where { m <= n }.prove]
       assert_predicate RbLean.theorem(:first) { |xs: List[Nat]| xs[0] >= 0 }.where { xs.length > 0 }, :prove # rubocop:disable Style/NumericPredicate, Style/ZeroLengthPredicate
-      refute_predicate RbLean.theorem(:truncated) { |n: Nat| n == n + (1 - 2 + 1) }, :prove
       assert_predicate RbLean.theorem(:t) { |n: Nat, m: Nat| Nat.succ(n) == Nat.succ(m) }.where { n == m }, :prove
     end
   end
@@ -65,6 +64,21 @@ class TheoremIntegrationTest < Minitest::Test
       assert_predicate RbLean.theorem(:t, source) { |n: Nat| fib(n) > 0 }.where { n > 0 }, :prove # rubocop:disable Style/NumericPredicate
       assert_predicate RbLean.theorem(:t, source) { |a: Type, xs: List[a], ys: List[a]| len([*xs, *ys]) == len(xs) + len(ys) }, :prove
       refute_predicate RbLean.theorem(:t, source) { |xs: List[Nat], ys: List[Nat]| sum([*xs, *ys]) == sum(xs) }, :prove
+    end
+  end
+
+  # rubocop:disable-next Style/LambdaCall
+  def test_prove_keeps_the_meaning_of_ruby
+    low = 2
+    high = 5
+    call = RbLean.theorem(:t, "def Nat.call (n : Nat) := n + 1") { |n: Nat| n.call == n }
+    difference = RbLean.theorem(:t) { low - high >= 0 }
+    RbLean.start do
+      assert_equal [false, false], [call.prove, difference.prove]
+      assert_predicate RbLean.theorem(:t) { |n: Int| n + (low - high) == n - 3 }, :prove
+      # Not natural numbers
+      assert_raises(RbLean::TermError) { RbLean.theorem(:t) { |n: Nat| n == n + (1 - 2 + 1) }.prove }
+      assert_raises(RbLean::TermError) { RbLean.theorem(:t) { |xs: List[Nat]| xs.take(low - high) == [] }.prove }
     end
   end
 

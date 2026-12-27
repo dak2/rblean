@@ -166,8 +166,26 @@ module RbLean
       end
 
       def infix(name, left, right)
+        # Not `2 - 5`: Lean takes numbers of no stated type for natural ones, where that is 0.
+        return ["#{term(left, 65)} + -#{term(right, 76)}", 65] if name == :- && integer(left)&.<(integer(right) || -Float::INFINITY)
+
         symbol, level, left_level, right_level = INFIX.fetch(name)
         ["#{term(left, left_level)} #{symbol} #{term(right, right_level)}", level]
+      end
+
+      # The value of an expression that has only known integers.
+      def integer(node)
+        case node
+        when Prism::IntegerNode then node.value
+        when Prism::ParenthesesNode then integer(single(node.body || reject(node)))
+        when Prism::LocalVariableReadNode
+          name = node.name.to_s
+          value = @binding.local_variable_get(name) unless @bare_names || @names.include?(name)
+          value if value.is_a?(Integer)
+        when Prism::CallNode
+          operands = [node.receiver, *node.arguments&.arguments].map { integer(it) } if %i[+ - * -@].include?(node.name)
+          operands.first.public_send(node.name, *operands.drop(1)) if operands&.all?
+        end
       end
 
       def array(node)
@@ -202,18 +220,23 @@ module RbLean
         return infix(node.name, node.receiver, args.first) if INFIX.key?(node.name) && node.receiver && args.size == 1 && !node.block
 
         case node.name
-        when :! then ["¬#{term(node.receiver, ATOM)}", 40]
-        when :-@ then ["-#{term(node.receiver, 76)}", 75]
+        when :!, :-@ then unary(node, args)
         when :[] then args.size == 1 && !node.block ? ["#{receiver(node)}[#{term(args.first, 0)}]", ATOM] : reject(node)
         when NAME then apply(node, args)
         else reject(node)
         end
       end
 
+      def unary(node, args)
+        reject(node) if args.any? || node.block
+        node.name == :! ? ["¬#{term(node.receiver, ATOM)}", 40] : ["-#{term(node.receiver, 76)}", 75]
+      end
+
       def apply(node, args)
         head = if !node.receiver then node.name.to_s
                # Not `f.call`: `f.(x)` is Ruby's way to apply a function held in a variable.
-               elsif node.name == :call then receiver(node)
+               # Not without an argument: `n.call` would become `n`, though Lean may have a function `Nat.call`.
+               elsif node.name == :call && (args.any? || node.block) then receiver(node)
                else "#{receiver(node)}.#{node.name}"
                end
         # Not a method on a value, such as `xs.map`: only Lean knows its type, and so its full name.

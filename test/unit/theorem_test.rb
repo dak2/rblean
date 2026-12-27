@@ -100,8 +100,23 @@ class TheoremTest < Minitest::Test
 
   # rubocop:disable-next Style/YodaCondition, Style/NumericPredicate
   def test_nothing_is_evaluated_by_ruby
-    assert_equal("a = a + (1 - 2 + 1)", show { |a: A| a == a + (1 - 2 + 1) })
+    assert_equal("a = a + (1 + -2 + 1)", show { |a: A| a == a + (1 - 2 + 1) })
     assert_equal("0 = a ∨ a > 0", show { |a: A| 0 == a || a > 0 })
+  end
+
+  def test_a_difference_below_zero_is_not_a_natural_number
+    low = 2
+    high = 5
+    assert_equal("2 + -5 ≥ 0", show { low - high >= 0 })
+    assert_equal("a * (2 * 2 + -(1 + 5)) = 3 - -1", show { |a: A| a * ((low * 2) - (1 + high)) == 3 - -1 })
+    assert_equal("5 - 2 = a - 5", show { |a: A| high - low == a - high })
+    assert_equal("a (fun low => low - 5)", show { |a: A| a.() { |low| low - high } })
+  end
+
+  # rubocop:disable-next Style/LambdaCall
+  def test_call_without_an_argument_is_a_function_of_lean
+    assert_equal("a.call = a 1", show { |a: A| a.call == a.call(1) })
+    assert_rejected("cannot translate `a.!(1)`") { |a: A| a.!(1) }
   end
 
   def test_calls_and_literals
