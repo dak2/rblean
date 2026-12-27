@@ -116,8 +116,19 @@ module RbLean
     private
 
     def prove_theorem(theorems, timeout)
+      reject_added_hypotheses(theorems.last.source, timeout)
       # Not only the last: its error would not name the lemma that is not proved.
       theorems.each_index.map { prove_last(theorems.take(it + 1), timeout) }.last
+    end
+
+    # Not left to the proof: Lean adds what the source's open section includes, such as `variable (h : False)`, to each theorem.
+    def reject_added_hypotheses(source, timeout)
+      return unless source.match?(/\bvariable\b/)
+
+      probe = "_root_.rblean_probe"
+      errors = timed("prove") { elaborate("#{source}\ntheorem #{probe} : True := trivial\nexample : True := @#{probe}", timeout:) }.errors
+      added = errors.filter_map { it.text[/has type\n\s*(.*) True\nbut is expected/m, 1] }.first
+      raise TermError, "the source adds a hypothesis to every theorem: `#{added.sub(/ →\z|,\z/, "")}`. End its section, or omit it" if added
     end
 
     def prove_last(theorems, timeout)

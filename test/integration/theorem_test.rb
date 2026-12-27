@@ -82,6 +82,19 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_prove_rejects_a_hypothesis_the_source_adds
+    RbLean.start do
+      ["variable (h : False)\ninclude h", "class Bad where\n  p : False\nvariable [Bad]"].each do |source|
+        theorem = RbLean.theorem(:t, source) { |n: Nat| n == n + 1 }
+        error = assert_raises(RbLean::TermError) { theorem.prove }
+        assert_match(/adds a hypothesis to every theorem: `(False|∀ \[Bad\])`/, error.message)
+        assert_equal false, theorem.with(source: "section\n#{source}\nend").prove
+      end
+      # A variable that the theorem names
+      assert_predicate RbLean.theorem(:t, "variable (a : Type)") { |xs: "List a"| xs.reverse.reverse == xs }, :prove
+    end
+  end
+
   def test_prove_with_a_lemma
     source = "def reverse : List Nat → List Nat\n  | [] => []\n  | x :: xs => reverse xs ++ [x]"
     joined = RbLean.theorem(:reverse_joined, source) { |xs: List[Nat], ys: List[Nat]| reverse([*xs, *ys]) == [*reverse(ys), *reverse(xs)] }
