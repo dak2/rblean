@@ -21,6 +21,7 @@ module RbLean
 
       def find: (Proc block) -> untyped
       def blocks_at: (String source, untyped where, absolute: bool) -> Array[untyped]
+      def starts: (untyped node) -> Array[untyped]
       def parameters: (untyped node) -> Array[String]
       def body: (untyped node, ?Integer level) -> String
       def single: (untyped node) -> untyped

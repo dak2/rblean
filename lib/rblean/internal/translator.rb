@@ -81,7 +81,8 @@ module RbLean
 
       def find(block)
         iseq = RubyVM::InstructionSequence.of(block)
-        path = block.source_location[0]
+        # Not source_location first: it is relative in the main script, so after Dir.chdir it may name another file.
+        path = iseq&.absolute_path || block.source_location[0]
         lines = iseq&.script_lines
         source = lines ? lines.join : (File.read(path) if iseq && File.file?(path))
         found = source ? blocks_at(source, iseq.to_a.dig(4, :code_location), absolute: lines.nil?) : []
@@ -101,15 +102,17 @@ module RbLean
           next unless n.is_a?(Prism::BlockNode) || n.is_a?(Prism::LambdaNode)
 
           l = n.location
-          line = l.start_line
-          column = l.start_column
-          # Not the lambda's own start: Ruby counts its location from the parameters, or from after `->` without any.
-          if n.is_a?(Prism::LambdaNode)
-            params = n.parameters
-            line, column = params.is_a?(Prism::BlockParametersNode) ? [params.location.start_line, params.location.start_column] : [line, column + 2]
-          end
-          place.(line, column, l.end_line, l.end_column) == place.(*where)
+          starts(n).any? { place.(*it, l.end_line, l.end_column) == place.(*where) }
         end
+      end
+
+      def starts(node)
+        own = [node.location.start_line, node.location.start_column]
+        return [own] unless node.is_a?(Prism::LambdaNode)
+
+        # Not only its own start: Ruby 4.0 counts a lambda from its parameters, or from after `->` without any.
+        params = node.parameters
+        [own, params.is_a?(Prism::BlockParametersNode) ? [params.location.start_line, params.location.start_column] : [own[0], own[1] + 2]]
       end
 
       def parameters(node)
