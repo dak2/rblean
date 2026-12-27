@@ -144,6 +144,13 @@ The first call starts Lean, and later ones reuse it until Ruby exits. Inside a [
 RbLean.start(project: "path/to/MyProject") { theorem.prove }
 ```
 
+`RbLean.with_server` does the same for a server that is already running, and leaves it open:
+
+```ruby
+lean = RbLean.start(project: "path/to/MyProject")
+RbLean.with_server(lean) { theorem.prove }
+```
+
 ### Keep a server running
 
 Starting Lean takes time. To elaborate many sources, start a server once with `RbLean.start`. The block form stops Lean when the block ends. Later sections call that server `lean`.

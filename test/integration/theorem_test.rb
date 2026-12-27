@@ -309,4 +309,17 @@ class TheoremIntegrationTest < Minitest::Test
       assert_equal [true, true], [imported.prove, Thread.new { imported.prove }.value]
     end
   end
+
+  def test_with_server
+    lean = RbLean.start(project: LakeProject.path)
+    imported = RbLean.theorem(:t, "import Demo") { 1 + 1 == 2 }.by("exact two")
+    RbLean.start do
+      assert_same true, RbLean.with_server(lean) { imported.prove }
+      # The outer server, which has no Demo, is back
+      assert_raises(RbLean::SourceError) { imported.prove }
+    end
+    assert_predicate lean.elaborate("import Demo"), :success?
+  ensure
+    lean&.close
+  end
 end

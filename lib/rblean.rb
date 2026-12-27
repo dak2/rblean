@@ -27,15 +27,20 @@ module RbLean
     server = Server.new(project:, strict:, timeout:, scratch:, logger:)
     return server unless block_given?
 
-    outer = Fiber[:rblean_server]
     begin
-      # Not a global: theorems in another thread must not use this block's server, while threads started in it do.
-      Fiber[:rblean_server] = server
-      yield server
+      with_server(server) { yield server }
     ensure
-      Fiber[:rblean_server] = outer
       server.close
     end
+  end
+
+  def with_server(server)
+    outer = Fiber[:rblean_server]
+    # Not a global: theorems in another thread must not use this block's server, while threads started in it do.
+    Fiber[:rblean_server] = server
+    yield
+  ensure
+    Fiber[:rblean_server] = outer
   end
 
   def elaborate(source, project: nil, strict: false, timeout: nil)
