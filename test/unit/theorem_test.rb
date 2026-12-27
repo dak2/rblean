@@ -62,6 +62,23 @@ class TheoremTest < Minitest::Test
     assert_includes RbLean.theorem(:t) { |fs: List["Nat → Nat"]| fs == fs.reverse }.to_lean, "(fs : List (Nat → Nat))"
   end
 
+  def test_lemma_must_be_a_theorem_of_the_same_source
+    theorem = RbLean.theorem(:t, "def one := 1") { 1 + 0 == 1 }
+    other = RbLean.theorem(:other, "def one := 2") { 1 + 1 == 2 }
+    assert_match(/lemma needs a theorem, not String/, assert_raises(ArgumentError) { theorem.prove(lemma: "other") }.message)
+    assert_raises(ArgumentError) { theorem.prove(lemma: {}) }
+    assert_match(/give other the Lean source of t, or none/, assert_raises(ArgumentError) { theorem.prove(lemma: [other]) }.message)
+  end
+
+  def test_lemma_must_not_take_a_name_of_the_theorem
+    theorem = RbLean.theorem(:t) { |n: Nat, k: Nat| max(n, k) >= n }.where { n > k }
+    %w[max A.max «max» n h1 Nat].each do |name|
+      lemma = RbLean.theorem(name) { 1 + 1 == 2 }
+      assert_match(/rename the lemma #{name}/, assert_raises(ArgumentError) { theorem.prove(lemma:) }.message)
+      assert_raises(ArgumentError) { lemma.with(name: "last").prove(lemma: [lemma, theorem]) }
+    end
+  end
+
   def test_tactics
     theorem = RbLean.theorem(:t) { |n: Nat| double(n) == n + n }
     assert_includes theorem.to_lean, "  | grind [double]\n  | (induction n <;>"

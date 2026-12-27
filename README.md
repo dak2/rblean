@@ -85,6 +85,21 @@ even.prove                       # => true
 even.by { simp [double] }.prove  # => true
 ```
 
+A proof may need a lemma, a theorem proved on the way. Give it to `prove` as `lemma:`:
+
+```ruby
+source = "def reverse : List Nat → List Nat\n  | [] => []\n  | x :: xs => reverse xs ++ [x]"
+reverse_twice = RbLean.theorem(:reverse_twice, source) { |xs: List[Nat]| reverse(reverse(xs)) == xs }
+reverse_joined = RbLean.theorem(:reverse_joined, source) do |xs: List[Nat], ys: List[Nat]|
+  reverse([*xs, *ys]) == [*reverse(ys), *reverse(xs)]
+end
+
+reverse_twice.prove                         # => false
+reverse_twice.prove(lemma: reverse_joined)  # => true
+```
+
+The lemma is proved too, so one that is not proved gives `false`. It needs the same Lean source as the theorem, or none. `lemma:` also takes an array, where each lemma may use the ones before it. Tactics given to `by` use a lemma only if they name it: `by { simp [reverse_joined] }`.
+
 `prove` returns `true` when Lean accepts the proof and it depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` gives `false`. A mistake in the source raises `SourceError`, and one in the theorem's statement, such as an unknown name, `TermError`. Declare type variables too: `|a: Type, xs: List[a]|`.
 
 `false` means that this proof did not work: the theorem may be false, or only need other tactics. `counterexample` looks for values that make it false, and `prove!` raises a `ProofError` that says why the proof failed:

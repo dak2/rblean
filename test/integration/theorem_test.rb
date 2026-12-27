@@ -68,6 +68,47 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_prove_with_a_lemma
+    source = "def reverse : List Nat → List Nat\n  | [] => []\n  | x :: xs => reverse xs ++ [x]"
+    joined = RbLean.theorem(:reverse_joined, source) { |xs: List[Nat], ys: List[Nat]| reverse([*xs, *ys]) == [*reverse(ys), *reverse(xs)] }
+    twice = RbLean.theorem(:reverse_twice, source) { |xs: List[Nat]| reverse(reverse(xs)) == xs }
+    thrice = RbLean.theorem(:reverse_thrice, source) { |xs: List[Nat]| reverse(reverse(reverse(xs))) == reverse(xs) }.by { simp [reverse_twice] }
+    RbLean.start do
+      assert_equal [false, true], [twice.prove, twice.prove(lemma: joined)]
+      assert_equal [true, false], [thrice.prove(lemma: [joined, twice]), thrice.prove(lemma: [twice, joined])]
+      # A lemma without a source, which grind refuses to take in its list
+      assert twice.prove(lemma: [RbLean.theorem(:more) { |n: Nat| n + 1 > n }, joined])
+    end
+  end
+
+  def test_prove_with_a_lemma_it_does_not_need
+    source = "open List\ndef size : List Nat → Nat\n  | [] => 0\n  | _ :: xs => size xs + 1"
+    joined = RbLean.theorem(:reverse_append, source) { |xs: List[Nat], ys: List[Nat]| size([*xs, *ys]) == size(xs) + size(ys) }
+    # grind searches on and on with this one
+    square = RbLean.theorem(:square) { |a: Nat, b: Nat| (a + b) * (a + b) == (a * a) + (2 * a * b) + (b * b) }
+    RbLean.start do
+      assert joined.prove(lemma: square, timeout: 30)
+      # List.reverse_append is open too
+      theorem = RbLean.theorem(:joined_twice, source) { |xs: List[Nat]| size([*xs, *xs]) == 2 * size(xs) }
+      assert_equal [false, true], [theorem.prove, theorem.prove(lemma: joined)]
+    end
+  end
+
+  def test_prove_with_a_lemma_that_is_not_proved
+    source = "def double (n : Nat) := n + n"
+    theorem = RbLean.theorem(:twofold, source) { |n: Nat| double(n) == 2 * n }
+    # False, and so it would prove anything
+    wrong = RbLean.theorem(:wrong, source) { |n: Nat| double(n) == n }
+    RbLean.start do
+      refute theorem.prove(lemma: wrong)
+      assert_match(/\Awrong is not proved/, assert_raises(RbLean::ProofError) { theorem.prove!(lemma: wrong) }.message)
+      error = assert_raises(RbLean::ProofError) { theorem.prove!(lemma: wrong.by("sorry")) }
+      assert_equal "wrong is proved only by assuming sorryAx", error.message
+      # Two theorems of one name
+      assert_match(/already/, assert_raises(RbLean::TermError) { theorem.prove(lemma: theorem) }.message)
+    end
+  end
+
   def test_prove_tells_the_reason
     axiom = "axiom double_even (n : Nat) : 2 * n % 2 = 0"
     RbLean.start do

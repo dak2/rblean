@@ -20,45 +20,81 @@ module RbLean
       with(tactics: tactics || Internal::Translator.new(block, bare_names: true).tactics)
     end
 
-    def to_lean
-      "theorem #{name}#{binders} :\n    #{conclusion} := by\n#{(tactics || default_tactics).gsub(/^(?=.)/, "  ").chomp}\n"
-    end
+    def to_lean = declaration([])
 
     alias_method :to_s, :to_lean
 
-    def prove(timeout: nil)
-      prove!(timeout:)
+    def prove(lemma: nil, timeout: nil)
+      prove!(lemma:, timeout:)
     rescue ProofError
       false
     end
 
-    def prove!(timeout: nil) = RbLean.__send__(:theorem_server).__send__(:prove_theorem, self, timeout)
+    def prove!(lemma: nil, timeout: nil)
+      # Not Array(): it would take a Hash for a list of pairs.
+      lemmas = (lemma.is_a?(Array) ? lemma : [lemma].compact).map { usable(it) }
+      theorems = [*lemmas, self]
+      lemmas.each_with_index { |t, i| theorems.drop(i + 1).each { it.reject_name_of(t) } }
+      RbLean.__send__(:theorem_server).__send__(:prove_theorem, theorems, timeout)
+    end
 
     def counterexample(count: 100, random: Random.new, timeout: nil)
       RbLean.__send__(:theorem_server).__send__(:theorem_counterexample, self, count:, random:, timeout:)
     end
 
+    protected
+
+    # Not left to Lean: in an open namespace, a lemma named `max` changes what `max n m` means here, and could make it true.
+    def reject_name_of(lemma)
+      used = lemma.name.delete("«»").split(".").last
+      raise ArgumentError, "rename the lemma #{lemma.name}: #{name} uses #{used} for something else" if word?(used, "#{binders} #{conclusion}")
+    end
+
     private
+
+    def usable(lemma)
+      raise ArgumentError, "lemma needs a theorem, not #{lemma.class}" unless lemma.is_a?(Theorem)
+      # Not both sources: two that define the same function would clash, or give the lemma another meaning.
+      raise ArgumentError, "give #{lemma.name} the Lean source of #{name}, or none" unless ["", source].include?(lemma.source)
+
+      lemma.with(source:)
+    end
+
+    def declaration(lemmas)
+      "theorem #{name}#{binders} :\n    #{conclusion} := by\n#{(tactics || default_tactics(lemmas)).gsub(/^(?=.)/, "  ").chomp}\n"
+    end
 
     def binders = [*variables, *hypotheses].map { |n, type| " (#{n} : #{type})" }.join
 
-    # Not plain grind alone: it does not look inside a definition of the source unless told to.
-    def default_tactics
-      return "grind" if functions.empty?
+    # Not only the proofs with the lemmas: one that grind searches too long would lose a theorem proved without it.
+    def default_tactics(lemmas)
+      # Not in grind's list: it rejects the whole list for a lemma it finds no pattern in, such as `n + 0 = n`.
+      # Not the bare name alone: it is ambiguous when the source opens a namespace that has the same name.
+      given = lemmas.map { "(first | have := #{it.name} | have := _root_.#{it.name}); " }.join
+      proofs = [*default_proofs, *(default_proofs { "(#{given}#{it})" } unless lemmas.empty?)]
+      proofs.one? ? proofs.first : "first\n| #{proofs.join("\n| ")}"
+    end
 
-      given = "grind [#{functions.join(", ")}]"
-      # Not only given: grind rejects the whole list for one constructor in it, such as Nat.succ.
-      unfold = [*functions.map { "try simp only [#{it}] at *" }, "all_goals grind"].join("\n  ") if functions.size > 1
+    # Not plain grind alone: it does not look inside a definition of the source unless told to.
+    def default_proofs(&with_lemmas)
+      # Not around the induction: grind then fails on proofs that it finds without the lemma.
+      plain, known = ["grind", "grind [#{functions.join(", ")}]"].map { with_lemmas ? with_lemmas.(it) : it }
+      return [plain] if functions.empty?
+
+      # Not only known: grind rejects the whole list for one constructor in it, such as Nat.succ.
+      unfold = [*functions.map { "try simp only [#{it}] at *" }, "all_goals #{plain}"].join("\n  ") if functions.size > 1
       # Not only one kind: induction on a variable misses `fib n`, and fun_induction calls whose arguments are not variables.
       inductions = [*variables.keys.map { "induction #{it}#{generalizing(it)}" }, *functions.map { "fun_induction #{it}" }]
-      "first\n| #{["grind", given, unfold, *inductions.map { "(#{it} <;> #{given})" }].compact.join("\n| ")}"
+      [plain, known, *unfold, *inductions.map { "(#{it} <;> #{known})" }]
     end
 
     def generalizing(name)
       # Not a variable that the type names, such as the `a` of `List a`: Lean rejects it.
-      others = variables.keys.reject { it == name || variables[name].match?(/(?<![\p{L}\p{N}_])#{it}(?![\p{L}\p{N}_])/) }
+      others = variables.keys.reject { it == name || word?(it, variables[name]) }
       " generalizing #{others.join(" ")}" unless others.empty?
     end
+
+    def word?(name, text) = text.match?(/(?<![\p{L}\p{N}_])#{Regexp.escape(name)}(?![\p{L}\p{N}_'!?])/)
   end
 
   class ProofError < Error
@@ -79,11 +115,17 @@ module RbLean
 
     private
 
-    def prove_theorem(theorem, timeout)
-      text = theorem_text(theorem)
+    def prove_theorem(theorems, timeout)
+      # Not only the last: its error would not name the lemma that is not proved.
+      theorems.each_index.map { prove_last(theorems.take(it + 1), timeout) }.last
+    end
+
+    def prove_last(theorems, timeout)
+      theorem = theorems.last
+      text = theorem_text(theorems)
       errors = timed("prove") { elaborate(text, timeout:) }.errors
       unless errors.empty?
-        timed("prove") { check_statement(theorem, timeout) }
+        timed("prove") { check_statement(theorems, timeout) }
         raise ProofError.new(theorem.name, errors:)
       end
 
@@ -93,14 +135,17 @@ module RbLean
     end
 
     # Not strict's warningAsError: an unused variable of the theorem would count as a failed proof.
-    def theorem_text(theorem) = "#{theorem.source}\nset_option warningAsError false\n#{NO_AUTO_IMPLICIT}\n#{theorem.to_lean}"
+    def theorem_text(theorems)
+      stated = theorems.each_with_index.map { |t, i| t.__send__(:declaration, theorems.take(i)) }
+      "#{theorems.last.source}\nset_option warningAsError false\n#{NO_AUTO_IMPLICIT}\n#{stated.join("\n")}"
+    end
 
     # Not false for these: a misspelled function would look like a theorem that does not hold.
-    def check_statement(theorem, timeout)
-      errors = elaborate(theorem_text(theorem.by("sorry")), timeout:).errors
+    def check_statement(theorems, timeout)
+      errors = elaborate(theorem_text(theorems.map { it.by("sorry") }), timeout:).errors
       return if errors.empty?
 
-      in_source = elaborate(theorem.source, timeout:).errors
+      in_source = elaborate(theorems.last.source, timeout:).errors
       raise SourceError, in_source unless in_source.empty?
 
       raise TermError, errors.map(&:text).join("\n")
@@ -136,7 +181,7 @@ module RbLean
       raise TermError, e.errors.map(&:text).join("\n")
     rescue TermError
       # Not bind's error alone: an unknown type in the statement reads there as one that has no JSON.
-      timed("counterexample") { check_statement(theorem, timeout) }
+      timed("counterexample") { check_statement([theorem], timeout) }
       raise
     end
   end

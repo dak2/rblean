@@ -18,9 +18,10 @@ module RbLean
 
     private
 
-    def prove_theorem: (Theorem theorem, Numeric? timeout) -> true
-    def theorem_text: (Theorem theorem) -> String
-    def check_statement: (Theorem theorem, Numeric? timeout) -> void
+    def prove_theorem: (Array[Theorem] theorems, Numeric? timeout) -> true
+    def prove_last: (Array[Theorem] theorems, Numeric? timeout) -> true
+    def theorem_text: (Array[Theorem] theorems) -> String
+    def check_statement: (Array[Theorem] theorems, Numeric? timeout) -> void
     def theorem_axioms: (String name, String text, Numeric? timeout) -> Array[String]
     def theorem_counterexample: (Theorem theorem, count: Integer, random: Random, timeout: Numeric?) -> Hash[Symbol, untyped]?
   end
@@ -41,14 +42,19 @@ module RbLean
     def by: (?String? tactics) ?{ () -> untyped } -> Theorem
     def to_lean: () -> String
     def to_s: () -> String
-    def prove: (?timeout: Numeric?) -> bool
-    def prove!: (?timeout: Numeric?) -> true
+    def prove: (?lemma: (Theorem | Array[Theorem])?, ?timeout: Numeric?) -> bool
+    def prove!: (?lemma: (Theorem | Array[Theorem])?, ?timeout: Numeric?) -> true
     def counterexample: (?count: Integer, ?random: Random, ?timeout: Numeric?) -> Hash[Symbol, untyped]?
 
     private
 
+    def declaration: (Array[Theorem] lemmas) -> String
     def binders: () -> String
-    def default_tactics: () -> String
+    def default_tactics: (Array[Theorem] lemmas) -> String
+    def default_proofs: () ?{ (String) -> String } -> Array[String]
     def generalizing: (Symbol name) -> String?
+    def usable: (Theorem lemma) -> Theorem
+    def reject_name_of: (Theorem lemma) -> void
+    def word?: (String | Symbol name, String text) -> bool
   end
 end
