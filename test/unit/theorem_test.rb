@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "open3"
+require "tmpdir"
 require_relative "../test_helper"
 require "rblean/theorem"
 
@@ -135,6 +137,17 @@ class TheoremTest < Minitest::Test
     assert_equal("a = 1", show(&->(a: A) { a == 1 }))
     assert_equal("a = 1", show(&-> (a: A) { a == 1 })) # rubocop:disable Layout/SpaceInLambdaLiteral
     assert_equal("1 = 1", show(&-> { 1 == 1 })) # rubocop:disable Lint/BinaryOperatorWithIdenticalOperands
+  end
+
+  def test_reads_the_main_script_after_chdir
+    script = "require 'rblean/theorem'\nDir.chdir('other')\nputs RbLean.theorem(:t) { |a: A| a == 1 }.conclusion\n"
+    Dir.mktmpdir do |dir|
+      Dir.mkdir("#{dir}/other")
+      File.write("#{dir}/main.rb", script)
+      File.write("#{dir}/other/main.rb", script.sub("a == 1", "a == 2"))
+      out, status = Open3.capture2e(RbConfig.ruby, "-I", File.expand_path("lib"), "main.rb", chdir: dir)
+      assert_equal ["a = 1\n", true], [out, status.success?]
+    end
   end
 
   def test_reads_a_block_typed_in_irb
