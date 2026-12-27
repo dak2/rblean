@@ -13,6 +13,7 @@ class TheoremTest < Minitest::Test
           n - m + m = n := by
         first
         | grind
+        | (simp_all; done)
         | grind [even]
         | (induction n generalizing m <;> grind [even])
         | (induction m generalizing n <;> grind [even])
@@ -36,14 +37,25 @@ class TheoremTest < Minitest::Test
     assert_equal(<<~LEAN, theorem.to_lean[/:= by\n(.*)/m, 1].gsub(/^  /, ""))
       first
       | grind
-      | grind [Demo.double, List.range]
+      | (simp_all; done)
       | try simp only [Demo.double] at *
         try simp only [List.range] at *
         all_goals grind
+      | grind [Demo.double, List.range]
       | (induction n generalizing xs <;> grind [Demo.double, List.range])
       | (induction xs generalizing n <;> grind [Demo.double, List.range])
       | (fun_induction Demo.double <;> grind [Demo.double, List.range])
       | (fun_induction List.range <;> grind [Demo.double, List.range])
+    LEAN
+  end
+
+  def test_proves_with_every_definition_of_the_source
+    tactics = RbLean.theorem(:t, "def f := 1") { |n: Nat| n.g == 1 }.to_lean
+    assert_operator tactics, :end_with?, <<-LEAN
+  | grind +locals
+  | (induction n <;> grind +locals)
+  | (simp_all +locals; done)
+  | (induction n <;> (simp_all +locals; done))
     LEAN
   end
 
@@ -55,7 +67,7 @@ class TheoremTest < Minitest::Test
   def test_types
     theorem = RbLean.theorem(:t) { |a: Type, h1: List[Option[a]], i: Fin[3], m: Std::HashMap[Nat, String], f: "Nat → Nat"| f.(i) == h1[m] }.where { i != 0 }
     assert_equal "f i = h1[m]", theorem.conclusion
-    assert_includes theorem.to_lean, "  grind\n"
+    assert_includes theorem.to_lean, "  | grind\n"
     assert_equal("(a : Type) (h1 : List (Option a)) (i : Fin 3) (m : Std.HashMap Nat String) (f : Nat → Nat) (h2 : i ≠ 0)",
                  theorem.to_lean[/t (.*) :$/, 1])
   end

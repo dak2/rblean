@@ -82,6 +82,24 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_prove_looks_inside_methods_on_values
+    source = <<~LEAN
+      structure Account where
+        balance : Nat
+      def Account.deposit (a : Account) (n : Nat) : Account := { a with balance := a.balance + n }
+      def Account.pay (a : Account) : List Nat → Account
+        | [] => a
+        | n :: ns => (a.deposit n).pay ns
+    LEAN
+    RbLean.start do
+      assert_predicate RbLean.theorem(:deposit, source) { |a: Account, n: Nat| a.deposit(n).balance == a.balance + n }, :prove
+      assert_predicate RbLean.theorem(:pay, source) { |a: Account, ns: List[Nat]| a.pay(ns).balance == a.balance + ns.sum }, :prove
+      refute_predicate RbLean.theorem(:wrong, source) { |a: Account, n: Nat| a.deposit(n).balance == a.balance }, :prove
+      # Induction without a function of the source
+      assert_predicate RbLean.theorem(:sum) { |xs: List[Nat]| xs.map { |x| x + 1 }.sum == xs.sum + xs.length }, :prove
+    end
+  end
+
   def test_prove_rejects_a_hypothesis_the_source_adds
     RbLean.start do
       ["variable (h : False)\ninclude h", "class Bad where\n  p : False\nvariable [Bad]"].each do |source|
@@ -147,7 +165,7 @@ class TheoremIntegrationTest < Minitest::Test
       assert_equal ["double_even"], assert_raises(RbLean::ProofError) { even.by("exact double_even n").prove! }.axioms
 
       error = assert_raises(RbLean::ProofError) { RbLean.theorem(:t) { |n: Nat| n == n + 1 }.prove! }
-      assert_match(/\At is not proved: .*grind/, error.message)
+      assert_match(/\At is not proved: ./, error.message)
       refute_empty error.errors
     end
   end

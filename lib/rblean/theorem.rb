@@ -75,17 +75,19 @@ module RbLean
       proofs.one? ? proofs.first : "first\n| #{proofs.join("\n| ")}"
     end
 
-    # Not plain grind alone: it does not look inside a definition of the source unless told to.
+    # Not one of these alone: each proves theorems that the others miss.
     def default_proofs(&with_lemmas)
+      named = "grind [#{functions.join(", ")}]" if functions.any?
+      # Not only the named functions: a method on a value, such as `a.deposit(n)`, is one only Lean can name.
+      # Not only +locals: it leaves out the definitions of an import.
+      searches = source.empty? ? [named || "grind"] : [*named, "grind +locals", "(simp_all +locals; done)"]
       # Not around the induction: grind then fails on proofs that it finds without the lemma.
-      plain, known = ["grind", "grind [#{functions.join(", ")}]"].map { with_lemmas ? with_lemmas.(it) : it }
-      return [plain] if functions.empty?
-
-      # Not only known: grind rejects the whole list for one constructor in it, such as Nat.succ.
+      plain, simp, *searches = ["grind", "(simp_all; done)", *searches].map { with_lemmas ? with_lemmas.(it) : it }
+      # Not only named: grind rejects the whole list for one constructor in it, such as Nat.succ.
       unfold = [*functions.map { "try simp only [#{it}] at *" }, "all_goals #{plain}"].join("\n  ") if functions.size > 1
       # Not only one kind: induction on a variable misses `fib n`, and fun_induction calls whose arguments are not variables.
       inductions = [*variables.keys.map { "induction #{it}#{generalizing(it)}" }, *functions.map { "fun_induction #{it}" }]
-      [plain, known, *unfold, *inductions.map { "(#{it} <;> #{known})" }]
+      [plain, simp, *unfold, *searches.flat_map { |search| [search, *inductions.map { "(#{it} <;> #{search})" }] }].uniq
     end
 
     def generalizing(name)
