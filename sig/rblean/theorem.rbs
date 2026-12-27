@@ -19,6 +19,7 @@ module RbLean
     private
 
     def prove_theorem: (Array[Theorem] theorems, Numeric? timeout) -> true
+    def reject_added_hypotheses: (String source, Numeric? timeout) -> void
     def prove_last: (Array[Theorem] theorems, Numeric? timeout) -> true
     def theorem_text: (Array[Theorem] theorems) -> String
     def check_statement: (Array[Theorem] theorems, Numeric? timeout) -> void
