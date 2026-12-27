@@ -104,17 +104,22 @@ reverse_twice.prove                         # => false
 reverse_twice.prove(lemma: reverse_joined)  # => true
 ```
 
+`reverse_twice.prove!` shows the step that needs the lemma: `reverse (reverse tail ++ [head]) = head :: tail`.
+
 The lemma is proved too, so one that is not proved gives `false`. It needs the same Lean source as the theorem, or none. `lemma:` also takes an array, where each lemma may use the ones before it. Tactics given to `by` use a lemma only if they name it: `by { simp [reverse_joined] }`.
 
 `prove` returns `true` when Lean accepts the proof and it depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`, so a proof by `sorry` gives `false`. A mistake in the source raises `SourceError`, and one in the theorem's statement, such as an unknown name, `TermError`. Declare type variables too: `|a: Type, xs: List[a]|`.
 
-`false` means that this proof did not work: the theorem may be false, or only need other tactics. `counterexample` looks for values that make it false, and `prove!` raises a `ProofError` that says why the proof failed:
+`false` means that the proof did not work: the theorem may be false, or only need other tactics. `prove!` raises a `ProofError` that says which: it gives values that make the theorem false, or a step that Lean cannot show. `counterexample` only looks for the values:
 
 ```ruby
 sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
 sub_add.prove                            # => false
 sub_add.counterexample                   # => {n: 0, m: 1}
 sub_add.where { m <= n }.counterexample  # => nil
+
+sub_add.prove!
+# RbLean::ProofError: sub_add is false for n = 0, m = 1
 
 sub_add.by("sorry").prove!
 # RbLean::ProofError: sub_add is proved only by assuming sorryAx
