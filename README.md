@@ -81,7 +81,18 @@ The blocks are not run: RbLean reads their source and writes the same expression
 | `xs.map { \|x\| x + 1 }.length` | `(xs.map (fun x => x + 1)).length` |
 | `xs[i]` | `xs[i]`, which needs `i` in bounds |
 
-Method names are Lean's. A local variable outside the block that is not one of the theorem's stands for its integer, string or boolean value; a constant is a Lean name, not Ruby's value. Anything else raises `ArgumentError`.
+Operators and methods keep Lean's meaning, which can differ from Ruby's:
+
+| Expression | Ruby | Lean |
+| --- | --- | --- |
+| `n - m` for `n: Nat`, `m: Nat` and `m > n` | below zero | `0` |
+| `n / 0`, `n % 0` | `ZeroDivisionError` | `0`, `n` |
+| `a % -2` for 7, `a / -2` for -7 | `-1`, `3` | `1`, `4` |
+| `x == x` for a `Float` that is NaN | `false` | `true` |
+
+Method names are Lean's too: `length` for a list's `size`, `contains` for `include?`, `all` for `all?`, `filter` for `select`, `Item.mk(1)` for `Item.new(1)` and `Action.read` for a symbol such as `:read`.
+
+A local variable outside the block that is not one of the theorem's stands for its integer, string or boolean value; a constant is a Lean name, not Ruby's value. Anything else raises `ArgumentError`.
 
 To use your own Lean definitions, pass their source after the name, as for `bind`. The proof may look inside the definitions of that source, and inside the functions the blocks call by name, such as `double`. When it fails, `by` takes the tactics, as a block or as Lean text:
 
