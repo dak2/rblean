@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.0](https://github.com/dak2/rblean/compare/v0.14.0...v0.15.0) (2026-12-28)
+
+
+### Features
+
+* prove with every definition of the theorem's source ([#148](https://github.com/dak2/rblean/issues/148)) ([b22786e](https://github.com/dak2/rblean/commit/b22786e8801d0ce17c5931b830c74bcb5675cce3))
+* say why a theorem is not proved ([#149](https://github.com/dak2/rblean/issues/149)) ([715fe0d](https://github.com/dak2/rblean/commit/715fe0df2a710929f24f541cf9ab8475b4549d0e))
+
+
+### Bug Fixes
+
+* keep Ruby's meaning of a difference below zero and of call ([#145](https://github.com/dak2/rblean/issues/145)) ([d2ba265](https://github.com/dak2/rblean/commit/d2ba265a8cc5754a79030f9394441d06db6e35bb))
+* read a theorem's block from the file it was loaded from ([#144](https://github.com/dak2/rblean/issues/144)) ([ce419bf](https://github.com/dak2/rblean/commit/ce419bf21c1b4819e5447717c4b3abb65fcbb273))
+* refuse a hypothesis that a theorem's source adds ([#147](https://github.com/dak2/rblean/issues/147)) ([a46a59e](https://github.com/dak2/rblean/commit/a46a59ebcdbb66c086d46a65f884ab76bf58c525))
+
 ## [0.14.0](https://github.com/dak2/rblean/compare/v0.13.0...v0.14.0) (2026-12-27)
 
 
