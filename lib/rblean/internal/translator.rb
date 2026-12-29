@@ -167,25 +167,51 @@ module RbLean
 
       def infix(name, left, right)
         # Not `2 - 5`: Lean takes numbers of no stated type for natural ones, where that is 0.
-        return ["#{term(left, 65)} + -#{term(right, 76)}", 65] if name == :- && integer(left)&.<(integer(right) || -Float::INFINITY)
+        return ["#{term(left, 65)} + -#{term(right, 76)}", 65] if name == :- && below_zero?(left, right)
 
         symbol, level, left_level, right_level = INFIX.fetch(name)
         ["#{term(left, left_level)} #{symbol} #{term(right, right_level)}", level]
       end
 
-      # The value of an expression that has only known integers.
-      def integer(node)
+      def below_zero?(left, right)
+        # Not the values alone: two equal conditionals are always both the larger one or both the smaller.
+        return false if left.slice == right.slice
+
+        least = integers(left)&.min
+        most = integers(right)&.max if least
+        most ? least < most : false
+      end
+
+      # The values that an expression of known integers can have, or nil for any other.
+      def integers(node)
         case node
-        when Prism::IntegerNode then node.value
-        when Prism::ParenthesesNode then integer(single(node.body || reject(node)))
+        when Prism::IntegerNode then [node.value]
+        when Prism::ParenthesesNode then integers(single(node.body || reject(node)))
+        when Prism::ElseNode then integers(single(node.statements || reject(node)))
+        when Prism::IfNode
+          # Not the condition's value: it may name the theorem's variables.
+          branches = [single(node.statements || reject(node)), node.subsequent || reject(node)].map { integers(it) }
+          branches.flatten.uniq if branches.all?
         when Prism::LocalVariableReadNode
           name = node.name.to_s
           value = @binding.local_variable_get(name) unless @bare_names || @names.include?(name)
-          value if value.is_a?(Integer)
+          [value] if value.is_a?(Integer)
         when Prism::CallNode
-          operands = [node.receiver, *node.arguments&.arguments].map { integer(it) } if %i[+ - * -@].include?(node.name)
-          operands.first.public_send(node.name, *operands.drop(1)) if operands&.all?
+          operands = [node.receiver, *node.arguments&.arguments].map { integers(it) } if %i[+ - * / % ** -@].include?(node.name)
+          return unless operands&.all?
+
+          # Not worked out: such a power takes all memory, and Lean does not evaluate one above 256 either.
+          reject(node) if node.name == :** && operands.last.max > 10_000
+          operands.first.product(*operands.drop(1)).map { calculate(node.name, *it) }.uniq
         end
+      end
+
+      def calculate(name, left, right = nil)
+        # Not Ruby's ZeroDivisionError: Lean gives a value.
+        return name == :/ ? 0 : left if right&.zero? && %i[/ %].include?(name)
+
+        # Not Ruby's Rational: Lean rejects a negative exponent.
+        name == :** && right.negative? ? 0 : left.public_send(name, *right)
       end
 
       def array(node)
