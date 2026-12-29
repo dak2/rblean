@@ -288,6 +288,15 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_counterexample_names_the_variables_of_the_source
+    RbLean.start do
+      theorem = RbLean.theorem(:t, "variable (N : Nat)") { |xs: List[Nat]| xs.length <= N }
+      assert_equal({ N: 0, xs: [0] }, theorem.counterexample)
+      assert_equal({ N: 1, xs: [0, 0] }, theorem.where { N > 0 }.counterexample) # rubocop:disable Style/NumericPredicate
+      assert_equal "t is false for N = 0, xs = [0]", assert_raises(RbLean::ProofError) { theorem.prove! }.message
+    end
+  end
+
   def test_counterexample_lean_cannot_test
     RbLean.start do
       even = RbLean.theorem(:even, "def one := 1\n") { |n: Nat| Exists { |k| n == 2 * k } }
