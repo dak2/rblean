@@ -198,6 +198,44 @@ class TheoremTest < Minitest::Test
     end
   end
 
+  def test_rejects_a_block_edited_after_it_was_loaded
+    Dir.mktmpdir do |dir|
+      path = "#{dir}/blocks.rb"
+      write = ->(body, rest = "1") { File.write(path, "BLOCKS = [proc { |a: A| #{body} }, #{rest}]\n") }
+      load_blocks = lambda do
+        load(path, mod = Module.new)
+        mod::BLOCKS.first
+      end
+      write.("a != 1")
+      block = load_blocks.()
+      # The same place, but another meaning, another name or no Ruby at all
+      ["a == 1", "b != 1", "a != 2", "a !== "].each do |body|
+        write.(body)
+        assert_rejected("blocks.rb:1", &block)
+      end
+      write.("a == 1")
+      assert_equal "a = 1", show(&load_blocks.())
+      # Only something else in the file
+      write.("a == 1", "[2, 3]")
+      assert_equal "a = 1", show(&load_blocks.().tap { write.("a == 1", "4") })
+    end
+  end
+
+  def test_reads_a_block_whose_file_got_another_local
+    Dir.mktmpdir do |dir|
+      path = "#{dir}/blocks.rb"
+      write = ->(body, rest = "") { File.write(path, "x = 1; y = 2; BLOCK = proc { |a: A| #{body} }#{rest}\n") }
+      write.("a == x")
+      load(path, mod = Module.new)
+      write.("a == x", "; z = 3")
+      assert_equal "a = 1", show(&mod::BLOCK)
+      write.("a == y", "; z = 3")
+      assert_rejected("blocks.rb:1", &mod::BLOCK)
+      write.("a == y")
+      assert_rejected("blocks.rb:1", &mod::BLOCK)
+    end
+  end
+
   def test_reads_a_block_typed_in_irb
     saved = RubyVM.keep_script_lines
     RubyVM.keep_script_lines = true

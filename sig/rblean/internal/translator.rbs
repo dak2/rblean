@@ -5,6 +5,7 @@ module RbLean
       APP: Integer
       INFIX: Hash[Symbol, [String, Integer, Integer, Integer]]
       NAME: Regexp
+      LOCAL: Regexp
 
       attr_reader functions: Array[String]
 
@@ -21,6 +22,9 @@ module RbLean
 
       def find: (Proc block) -> untyped
       def blocks_at: (String source, untyped where, absolute: bool) -> Array[untyped]
+      def loaded_from?: (String source, untyped iseq) -> bool
+      def compiled: (untyped value) -> untyped
+      def local_names: (untyped iseq) -> untyped
       def starts: (untyped node) -> Array[untyped]
       def parameters: (untyped node) -> Array[String]
       def body: (untyped node, ?Integer level) -> String
