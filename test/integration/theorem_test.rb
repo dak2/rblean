@@ -84,6 +84,21 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_prove_uses_the_functions_of_the_source_whatever_the_name
+    source = "def reverse (xs : List Nat) : List Nat := []\ndef push (n : Nat) := n\ndef Stack.push (n : Nat) := n + 1"
+    twice = RbLean.theorem("List.twice", source) { |xs: List[Nat]| reverse(reverse(xs)) == xs }
+    same = RbLean.theorem(:Stack, source) { |n: Nat| push(n) == n }
+    RbLean.start do
+      assert_equal [false, { xs: [0] }], [twice.prove, twice.counterexample]
+      assert_equal [true, nil], [same.prove, same.counterexample]
+      # In an open namespace too, with a lemma and with another theorem of that name
+      open = "namespace Demo\ntheorem List.zero : True := trivial"
+      zero = RbLean.theorem("List.zero", open) { |n: Nat| 0 + n == n }
+      assert_equal [true, false], [zero.prove, zero.by("sorry").prove]
+      assert RbLean.theorem(:t, open) { |n: Nat| 0 + n == n }.prove(lemma: zero)
+    end
+  end
+
   def test_prove_looks_inside_methods_on_values
     source = <<~LEAN
       structure Account where

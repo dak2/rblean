@@ -55,6 +55,7 @@ module RbLean
 
     def attempt: ((Theorem | Array[Theorem])? lemma, Numeric? timeout, explain: bool) -> true
     def declaration: (Array[Theorem] lemmas) -> String
+    def lean_name: () -> String
     def binders: () -> String
     def default_tactics: (Array[Theorem] lemmas) -> String
     def default_proofs: () ?{ (String) -> String } -> Array[String]
