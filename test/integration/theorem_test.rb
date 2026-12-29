@@ -75,6 +75,8 @@ class TheoremIntegrationTest < Minitest::Test
     difference = RbLean.theorem(:t) { low - high >= 0 }
     RbLean.start do
       assert_equal [false, false], [call.prove, difference.prove]
+      assert_same false, RbLean.theorem(:t) { low - (low**2) >= 0 }.prove
+      assert_same false, RbLean.theorem(:t) { |n: Nat| low - (n > 0 ? high : 0) >= 0 }.prove # rubocop:disable Style/NumericPredicate
       assert_predicate RbLean.theorem(:t) { |n: Int| n + (low - high) == n - 3 }, :prove
       # Not natural numbers
       assert_raises(RbLean::TermError) { RbLean.theorem(:t) { |n: Nat| n == n + (1 - 2 + 1) }.prove }

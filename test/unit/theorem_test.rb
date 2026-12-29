@@ -125,6 +125,21 @@ class TheoremTest < Minitest::Test
     assert_equal("a (fun low => low - 5)", show { |a: A| a.() { |low| low - high } })
   end
 
+  # rubocop:disable-next Style/NumericPredicate
+  def test_a_difference_of_any_known_integers
+    base = 2
+    assert_equal("2 + -(2 ^ 2) ≥ 0", show { base - (base**2) >= 0 })
+    assert_equal("10 - 3 ^ 2 + -5 ≥ 0", show { 10 - (3**2) - 5 >= 0 })
+    assert_equal("2 + -(7 / 2) = 2 - 7 % 2", show { 2 - (7 / 2) == 2 - (7 % 2) })
+    assert_equal("2 + -(if a > 0 then 5 else 0) = 0", show { |a: A| 2 - (a > 0 ? 5 : 0) == 0 })
+    assert_equal("5 - (if a > 0 then 5 else 0) = 0", show { |a: A| 5 - (a > 0 ? 5 : 0) == 0 })
+    assert_equal("(if a > 0 then 5 else 0) - (if a > 0 then 5 else 0) = 0", show { |a: A| (a > 0 ? 5 : 0) - (a > 0 ? 5 : 0) == 0 })
+    assert_equal("a - 2 ^ 1000000000 = 0", show { |a: A| a - (2**1_000_000_000) == 0 })
+    assert_rejected("cannot translate `2**1_000_000_000`") { 5 - (2**1_000_000_000) == 0 }
+    # Lean's values, where Ruby raises ZeroDivisionError
+    assert_equal("2 - 7 / 0 = 2 + -(7 % 0)", show { 2 - (7 / 0) == 2 - (7 % 0) })
+  end
+
   # rubocop:disable-next Style/LambdaCall
   def test_call_without_an_argument_is_a_function_of_lean
     assert_equal("a.call = a 1", show { |a: A| a.call == a.call(1) })
