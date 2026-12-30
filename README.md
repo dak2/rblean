@@ -302,6 +302,8 @@ Calling a bound function raises `TermError` when Lean rejects a value, `SourceEr
 
 `counterexample` runs the block on values generated from a Lean property's argument types, small ones first and then ones next to the numbers in the source, and asks Lean whether each result satisfies it. The property is a function returning `Bool` whose last argument is the block's result. It returns failing inputs, shrunk while they still fail (for up to 50 rounds, and not past a value the block raises on), and the block's result, or `nil`. This tests the Ruby code on many values; it does not prove it.
 
+[examples/checkout](examples/checkout) goes from a bug found this way to a proof of the rule and a CI job.
+
 ```ruby
 source = <<~LEAN
   def doubles (n m : Nat) : Bool := m == 2 * n
@@ -364,6 +366,7 @@ See [docs/design.md](docs/design.md) for the principles and non-goals.
 ```sh
 bundle install
 bundle exec rake test                       # unit + integration tests (integration tests skip without Lean)
+bundle exec rake test:examples              # the examples' own tests, which need Lean
 bundle exec steep check                     # type check
 ```
 

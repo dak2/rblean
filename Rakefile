@@ -21,4 +21,10 @@ Rake::TestTask.new("test:integration") do |t|
   t.warning = true
 end
 
+# Not in test: the examples are written for users, so they fail without Lean instead of skipping.
+Rake::TestTask.new("test:examples") do |t|
+  t.test_files = FileList["examples/**/*_test.rb"]
+  t.warning = true
+end
+
 task default: :test
