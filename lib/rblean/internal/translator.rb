@@ -20,9 +20,21 @@ module RbLean
       NAME = /\A[\p{L}_][\p{L}\p{N}_]*[?!]?\z/
       # Ruby's instructions that read or write a local
       LOCAL = /[gs]et(?:local|blockparam)/
-      private_constant :ATOM, :APP, :INFIX, :NAME, :LOCAL
+      # The names that Lean reads without quotes, unless they are keywords
+      PLAIN = /\A[A-Za-z_α-κμ-ωΑ-ΟΡΤ-Ω\u{2100}-\u{214F}\u{1D49C}-\u{1D59F}][A-Za-z\d_'?!₀-₉α-κμ-ωΑ-ΟΡΤ-Ω\u{2100}-\u{214F}\u{1D49C}-\u{1D59F}]*\z/
+      KEYWORDS = %w[
+        abbrev at attribute axiom bif break by calc catch class coinductive continue def deriving do elab else end example exists export extends
+        finally for forall from fun generalizing have haveI hiding idbg if import in include inductive infix infixl infixr initialize instance
+        let letI local macro match meta mut mutual namespace nofun nomatch noncomputable nonrec notation omit opaque open partial postfix prefix
+        private protected public recall renaming repeat return scoped seal section show simproc sorry structure suffices syntax then theorem try
+        universe unless unsafe unseal until using variable where while with
+      ].freeze
+      private_constant :ATOM, :APP, :INFIX, :NAME, :LOCAL, :PLAIN, :KEYWORDS
 
       attr_reader :functions
+
+      # Not every name quoted: Lean reads `«n»` as `n`, but people read the theorem too.
+      def self.quote(name, keywords: KEYWORDS) = name.match?(PLAIN) && !keywords.include?(name) ? name : "«#{name}»"
 
       def initialize(block, names: [], bare_names: false)
         @binding = block.binding
@@ -277,7 +289,7 @@ module RbLean
       def call(node)
         args = node.arguments&.arguments || []
         # Not a bare name: Lean would take a typo as a new implicit variable of the theorem.
-        return [node.name.to_s, ATOM] if node.variable_call? && (@bare_names || @names.include?(node.name.to_s))
+        return [quote(node.name.to_s), ATOM] if node.variable_call? && (@bare_names || @names.include?(node.name.to_s))
 
         reject(node) if node.safe_navigation? || node.variable_call?
         return infix(node.name, node.receiver, args.first) if INFIX.key?(node.name) && node.receiver && args.size == 1 && !node.block
@@ -296,19 +308,23 @@ module RbLean
       end
 
       def apply(node, args)
-        head = if !node.receiver then node.name.to_s
+        head = if !node.receiver then quote(node.name.to_s)
                # Not `f.call`: `f.(x)` is Ruby's way to apply a function held in a variable.
                # Not without an argument: `n.call` would become `n`, though Lean may have a function `Nat.call`.
                elsif node.name == :call && (args.any? || node.block) then receiver(node)
-               else "#{receiver(node)}.#{node.name}"
+               # Not for a keyword: after a dot, Lean reads it as a name.
+               else "#{receiver(node)}.#{self.class.quote(node.name.to_s, keywords: [])}"
                end
         # Not a method on a value, such as `xs.map`: only Lean knows its type, and so its full name.
-        named = node.receiver ? constant?(node.receiver) : !@names.include?(head)
+        named = node.receiver ? constant?(node.receiver) : !@names.include?(node.name.to_s)
         @functions << head if named
         args = args.map { term(it, ATOM) }
         args << function(node.block) if node.block
         [[head, *args].join(" "), args.empty? ? ATOM : APP]
       end
+
+      # Not a keyword among the tactics, such as `show`, unless the theorem has a variable of that name.
+      def quote(name) = self.class.quote(name, **({ keywords: [] } if @bare_names && !@names.include?(name)))
 
       def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
 
@@ -322,7 +338,7 @@ module RbLean
         reject(node) if params.empty?
         saved = @names
         @names += params
-        "(fun #{params.join(" ")} => #{body(node)})"
+        "(fun #{params.map { quote(it) }.join(" ")} => #{body(node)})"
       ensure
         @names = saved if saved
       end
@@ -330,7 +346,7 @@ module RbLean
       def variable(node)
         name = node.name.to_s
         # Not a Ruby value among the tactics: `simp [double]` names Lean's double.
-        return [name, ATOM] if @bare_names || @names.include?(name)
+        return [quote(name), ATOM] if @bare_names || @names.include?(name)
 
         # Not reachable for a variable the block itself sets: an assignment is rejected before it.
         literal(@binding.local_variable_get(name)) || reject(node)

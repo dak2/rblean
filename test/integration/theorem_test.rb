@@ -324,6 +324,22 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  # rubocop:disable-next Naming/AsciiIdentifiers, Naming/VariableName
+  def test_names_that_lean_cannot_read_without_quotes
+    source = <<~LEAN
+      def «二倍» : Nat → Nat
+        | 0 => 0
+        | n + 1 => «二倍» n + 2
+    LEAN
+    RbLean.start do
+      double = RbLean.theorem(:二倍の定理, source) { |年齢: Nat, from: Nat| 二倍(年齢) + from == from + (2 * 年齢) }
+      assert_predicate double, :prove
+      small = RbLean.theorem(:"数.小さい", source) { |年齢: Nat, at: Nat| 二倍(年齢) < 7 || at > 2 }
+      assert_equal "数.小さい is false for 年齢 = 4, at = 0", assert_raises(RbLean::ProofError) { small.prove! }.message
+      assert RbLean.theorem(:t, source) { |at: Nat| 二倍(at) == 2 * at }.prove(lemma: double)
+    end
+  end
+
   def test_counterexample_when_lean_cannot_compute_large_values
     fib = <<~LEAN
       def fib : Nat → Nat
