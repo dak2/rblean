@@ -115,6 +115,39 @@ class GeneratorTest < Minitest::Test
     assert_equal ["𝕜.Tree.leaf", "(𝕜.Tree.node 𝕜.Tree.leaf 𝕜.Tree.leaf)"], shrunk.(tree)
   end
 
+  def test_shrink_reaches_a_large_bound
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
+    [10_001, -10_001].each do |start|
+      node = RbLean::Internal::Generator::Node.new(t("Int"), start, [])
+      rounds = 0
+      while (smaller = generator.shrink(node).find { it.head.abs >= 5100 })
+        node = smaller
+        rounds += 1
+      end
+      assert_equal 5100, node.head.abs
+      assert_operator rounds, :<, 15
+    end
+  end
+
+  def test_numbers_in_a_source
+    numbers = ->(source) { RbLean::Internal::Generator.numbers(source).select(&:positive?).sort }
+    assert_equal [4999, 5000, 5001], numbers.("n >= 5000")
+    assert_equal [15, 16, 17, 999, 1000, 1001], numbers.("0x10 + 1_000")
+    assert_equal [], numbers.("(x1 : UInt8) = p.2 𝕜3")
+  end
+
+  def test_values_next_to_numbers
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1), RbLean::Internal::Generator.numbers("300 (2^64 = 18446744073709551616)"))
+    heads = ->(tree) { 200.times.map { generator.value(tree, 1).head }.uniq }
+    assert_empty [299, 300, 301] - heads.(t("Nat"))
+    assert_empty [-301, -300, -299, 299, 300, 301] - heads.(t("Int"))
+    assert_empty [299.0, 300.0, 301.0] - heads.(t("Float"))
+    assert_operator heads.(t("Float")).max, :<=, 301.0
+    assert_empty(heads.(t("UInt8")).grep_v(0..255))
+    assert_equal 300, heads.(t("Fin", t("301"))).max
+    assert(heads.(t("Nat")).any? { it < 3 })
+  end
+
   def test_shrink_case_takes_turns_between_inputs
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
     nat = ->(n) { RbLean::Internal::Generator::Node.new(t("Nat"), n, []) }

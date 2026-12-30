@@ -25,7 +25,8 @@ module RbLean
     SHRINK_CASES = 100
     SHRINK_ROUNDS = 50
     DISCARD_ROUNDS = 10
-    private_constant :SHRINK_CASES, :SHRINK_ROUNDS, :DISCARD_ROUNDS
+    NUMBERS_TIMEOUT = 5
+    private_constant :SHRINK_CASES, :SHRINK_ROUNDS, :DISCARD_ROUNDS, :NUMBERS_TIMEOUT
     AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :AXIOMS
 
@@ -129,19 +130,17 @@ module RbLean
 
       inputs = params[...-1].reject { it.key?("proof") }
       generator = Internal::Generator.new(info["types"], random)
-      check = ->(cases, &b) { first_failure(name, source, bindings, params, generator, cases, timeout, &b) }
-      found = nil
-      tested = 0
-      # Not one batch: a case whose proof arguments do not hold is dropped, so more batches make up for it.
-      DISCARD_ROUNDS.times do
-        break if found || tested >= count
-
-        # Not count cases with no inputs: they would all be the same one.
-        batch = inputs.empty? ? [[]] : Array.new(count) { |i| inputs.map { generator.value(it, 1 + (i * 5 / count)) } }
-        holding = holding(source, bindings, name, params, generator, batch, timeout)
-        tested += holding.size
-        found = check.(holding, &block) unless holding.empty?
-        break if inputs.empty?
+      search = ->(g, limit) { search(name, source, bindings, params, g, count, limit, &block) }
+      found, tested = search.(generator, timeout)
+      numbers = inputs.empty? ? [] : Internal::Generator.numbers(source.to_s)
+      unless found || numbers.empty?
+        begin
+          found, more = search.(Internal::Generator.new(info["types"], random, numbers), [timeout || @timeout, NUMBERS_TIMEOUT].min)
+          tested += more
+        rescue TimeoutError, ServerError
+          # Not raised: a function such as fib is fine on the small values, but may never end near these numbers.
+          raise if tested.zero?
+        end
       end
       if tested.zero?
         conditions = [*params.filter_map { it["proof"] }, *("a subtype's condition" if inputs.any? { generator.subtype?(it) })]
@@ -159,7 +158,7 @@ module RbLean
         break unless found
 
         cases = holding(source, bindings, name, params, generator, generator.shrink_case(found[0]).first(SHRINK_CASES), timeout)
-        smaller = cases.empty? ? nil : catch(:raised) { check.(cases, &guarded) }
+        smaller = cases.empty? ? nil : catch(:raised) { first_failure(name, source, bindings, params, generator, cases, timeout, &guarded) }
         break unless smaller
 
         found = smaller
@@ -232,6 +231,25 @@ module RbLean
 
         [bindings, info]
       end
+    end
+
+    # The first failure, and how many of the generated cases could be tested.
+    def search(name, source, bindings, params, generator, count, timeout, &)
+      inputs = params[...-1].reject { it.key?("proof") }
+      found = nil
+      tested = 0
+      # Not one batch: a case whose proof arguments do not hold is dropped, so more batches make up for it.
+      DISCARD_ROUNDS.times do
+        break if found || tested >= count
+
+        # Not count cases with no inputs: they would all be the same one.
+        batch = inputs.empty? ? [[]] : Array.new(count) { |i| inputs.map { generator.value(it, 1 + (i * 5 / count)) } }
+        holding = holding(source, bindings, name, params, generator, batch, timeout)
+        tested += holding.size
+        found = first_failure(name, source, bindings, params, generator, holding, timeout, &) unless holding.empty?
+        break if inputs.empty?
+      end
+      [found, tested]
     end
 
     def first_failure(name, source, bindings, params, generator, holding, timeout)

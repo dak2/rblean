@@ -315,6 +315,28 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_counterexample_next_to_the_numbers_in_the_theorem_and_its_source
+    RbLean.start do
+      free = RbLean.theorem(:t, "def free (total : Nat) : Bool := total >= 5000") { |total: Nat| free(total) == (total > 5000) }
+      assert_equal({ total: 5000 }, free.counterexample)
+      assert_equal({ n: 5100 }, RbLean.theorem(:t) { |n: Nat| n < 5100 }.where { n >= 4990 }.counterexample)
+      assert_equal({ x: 200 }, RbLean.theorem(:t) { |x: UInt8| x != 200 }.counterexample)
+    end
+  end
+
+  def test_counterexample_when_lean_cannot_compute_large_values
+    fib = <<~LEAN
+      def fib : Nat → Nat
+        | 0 => 0
+        | 1 => 1
+        | n + 2 => fib n + fib (n + 1)
+    LEAN
+    RbLean.start do
+      assert_nil RbLean.theorem(:t, fib) { |n: Nat| fib(n) != 1000 }.counterexample
+      assert_equal({ n: 7 }, RbLean.theorem(:t, fib) { |n: Nat| fib(n) < 13 }.counterexample)
+    end
+  end
+
   def test_counterexample_lean_cannot_test
     RbLean.start do
       even = RbLean.theorem(:even, "def one := 1\n") { |n: Nat| Exists { |k| n == 2 * k } }
