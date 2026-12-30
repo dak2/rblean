@@ -89,6 +89,9 @@ Operators and methods keep Lean's meaning, which can differ from Ruby's:
 | `n / 0`, `n % 0` | `ZeroDivisionError` | `0`, `n` |
 | `a % -2` for 7, `a / -2` for -7 | `-1`, `3` | `1`, `4` |
 | `x == x` for a `Float` that is NaN | `false` | `true` |
+| `x + 1` for a `UInt8` of 255 | `256` | `0` |
+
+A number too large for its type, such as `x < 256` for `x: UInt8`, raises `TermError`: Lean would take it for `0`.
 
 Method names are Lean's too: `length` for a list's `size`, `contains` for `include?`, `all` for `all?`, `filter` for `select`, `Item.mk(1)` for `Item.new(1)` and `Action.read` for a symbol such as `:read`.
 
@@ -136,7 +139,7 @@ sub_add.by("sorry").prove!
 # RbLean::ProofError: sub_add is proved only by assuming sorryAx
 ```
 
-`counterexample` tries small generated values that satisfy every `where`, as it does [for Ruby code](#test-ruby-code-against-a-lean-property), so `nil` is not a proof. It raises `TermError` when Lean cannot decide a condition or the conclusion, such as `Exists { |k| n == 2 * k }`, or when a variable is a type, a proposition or a function.
+`counterexample` tries small generated values, and values next to the numbers in the source and the theorem, that satisfy every `where`, as it does [for Ruby code](#test-ruby-code-against-a-lean-property), so `nil` is not a proof. It raises `TermError` when Lean cannot decide a condition or the conclusion, such as `Exists { |k| n == 2 * k }`, or when a variable is a type, a proposition or a function.
 
 The first call starts Lean, and later ones reuse it until Ruby exits. Inside a [`RbLean.start`](#keep-a-server-running) block, theorems use that block's server instead, so its options apply and Lean stops with the block:
 
@@ -304,7 +307,9 @@ Calling a bound function raises `TermError` when Lean rejects a value, `SourceEr
 
 ### Test Ruby code against a Lean property
 
-`counterexample` runs the block on values generated from a Lean property's argument types and asks Lean whether each result satisfies it. The property is a function returning `Bool` whose last argument is the block's result. It returns failing inputs, shrunk while they still fail (for up to 50 rounds, and not past a value the block raises on), and the block's result, or `nil`. This tests the Ruby code on many values; it does not prove it.
+`counterexample` runs the block on values generated from a Lean property's argument types, small ones first and then ones next to the numbers in the source, and asks Lean whether each result satisfies it. The property is a function returning `Bool` whose last argument is the block's result. It returns failing inputs, shrunk while they still fail (for up to 50 rounds, and not past a value the block raises on), and the block's result, or `nil`. This tests the Ruby code on many values; it does not prove it.
+
+[examples/checkout](examples/checkout) goes from a bug found this way to a proof of the rule and a CI job.
 
 ```ruby
 source = <<~LEAN
@@ -368,6 +373,7 @@ See [docs/design.md](docs/design.md) for the principles and non-goals.
 ```sh
 bundle install
 bundle exec rake test                       # unit + integration tests (integration tests skip without Lean)
+bundle exec rake test:examples              # the examples' own tests, which need Lean
 bundle exec steep check                     # type check
 ```
 

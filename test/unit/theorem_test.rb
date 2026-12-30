@@ -21,6 +21,12 @@ class TheoremTest < Minitest::Test
     LEAN
   end
 
+  def test_a_dotted_name_opens_no_namespace
+    %w[List.twice _root_.List.twice].each do |name|
+      assert_equal "theorem _root_.List.twice (n : Nat) :", RbLean.theorem(name) { |n: Nat| n == n }.to_lean.lines.first.chomp # rubocop:disable Lint/BinaryOperatorWithIdenticalOperands
+    end
+  end
+
   def test_where_names_the_theorem_variables
     n = 5
     limit = n
@@ -125,6 +131,21 @@ class TheoremTest < Minitest::Test
     assert_equal("a (fun low => low - 5)", show { |a: A| a.() { |low| low - high } })
   end
 
+  # rubocop:disable-next Style/NumericPredicate
+  def test_a_difference_of_any_known_integers
+    base = 2
+    assert_equal("2 + -(2 ^ 2) ≥ 0", show { base - (base**2) >= 0 })
+    assert_equal("10 - 3 ^ 2 + -5 ≥ 0", show { 10 - (3**2) - 5 >= 0 })
+    assert_equal("2 + -(7 / 2) = 2 - 7 % 2", show { 2 - (7 / 2) == 2 - (7 % 2) })
+    assert_equal("2 + -(if a > 0 then 5 else 0) = 0", show { |a: A| 2 - (a > 0 ? 5 : 0) == 0 })
+    assert_equal("5 - (if a > 0 then 5 else 0) = 0", show { |a: A| 5 - (a > 0 ? 5 : 0) == 0 })
+    assert_equal("(if a > 0 then 5 else 0) - (if a > 0 then 5 else 0) = 0", show { |a: A| (a > 0 ? 5 : 0) - (a > 0 ? 5 : 0) == 0 })
+    assert_equal("a - 2 ^ 1000000000 = 0", show { |a: A| a - (2**1_000_000_000) == 0 })
+    assert_rejected("cannot translate `2**1_000_000_000`") { 5 - (2**1_000_000_000) == 0 }
+    # Lean's values, where Ruby raises ZeroDivisionError
+    assert_equal("2 - 7 / 0 = 2 + -(7 % 0)", show { 2 - (7 / 0) == 2 - (7 % 0) })
+  end
+
   # rubocop:disable-next Style/LambdaCall
   def test_call_without_an_argument_is_a_function_of_lean
     assert_equal("a.call = a 1", show { |a: A| a.call == a.call(1) })
@@ -177,6 +198,44 @@ class TheoremTest < Minitest::Test
     end
   end
 
+  def test_rejects_a_block_edited_after_it_was_loaded
+    Dir.mktmpdir do |dir|
+      path = "#{dir}/blocks.rb"
+      write = ->(body, rest = "1") { File.write(path, "BLOCKS = [proc { |a: A| #{body} }, #{rest}]\n") }
+      load_blocks = lambda do
+        load(path, mod = Module.new)
+        mod::BLOCKS.first
+      end
+      write.("a != 1")
+      block = load_blocks.()
+      # The same place, but another meaning, another name or no Ruby at all
+      ["a == 1", "b != 1", "a != 2", "a !== "].each do |body|
+        write.(body)
+        assert_rejected("blocks.rb:1", &block)
+      end
+      write.("a == 1")
+      assert_equal "a = 1", show(&load_blocks.())
+      # Only something else in the file
+      write.("a == 1", "[2, 3]")
+      assert_equal "a = 1", show(&load_blocks.().tap { write.("a == 1", "4") })
+    end
+  end
+
+  def test_reads_a_block_whose_file_got_another_local
+    Dir.mktmpdir do |dir|
+      path = "#{dir}/blocks.rb"
+      write = ->(body, rest = "") { File.write(path, "x = 1; y = 2; BLOCK = proc { |a: A| #{body} }#{rest}\n") }
+      write.("a == x")
+      load(path, mod = Module.new)
+      write.("a == x", "; z = 3")
+      assert_equal "a = 1", show(&mod::BLOCK)
+      write.("a == y", "; z = 3")
+      assert_rejected("blocks.rb:1", &mod::BLOCK)
+      write.("a == y")
+      assert_rejected("blocks.rb:1", &mod::BLOCK)
+    end
+  end
+
   def test_reads_a_block_typed_in_irb
     saved = RubyVM.keep_script_lines
     RubyVM.keep_script_lines = true
@@ -187,6 +246,18 @@ class TheoremTest < Minitest::Test
     assert_rejected("cannot read the block's source", &irb.("[proc { |a: A| a == 1 },\n proc { |a: A| a == 2 }]").first)
   ensure
     RubyVM.keep_script_lines = saved
+  end
+
+  # rubocop:disable-next Naming/AsciiIdentifiers, Naming/VariableName
+  def test_quotes_the_names_that_lean_cannot_read
+    theorem = RbLean.theorem(:二倍の定理) { |年齢: Nat, from: P, α: Nat| 二倍(年齢) + from.年齢 == from.at + α }.where { 年齢 < 3 }
+    assert_equal "theorem «二倍の定理» («年齢» : Nat) («from» : P) (α : Nat) (h1 : «年齢» < 3) :\n    " \
+                 "«二倍» «年齢» + «from».«年齢» = «from».at + α := by\n  simp\n", theorem.by { simp }.to_lean
+    assert_equal "xs.map (fun «値» => «値» + 1) = xs", show(&proc { |xs: List[Nat]| xs.map { |値| 値 + 1 } == xs })
+    # Not the tactic `show`, only the theorem's variable
+    tactics = RbLean.theorem(:t) { |at: Nat| at + 1 == at }.by { show(at + 1 == at) }.tactics
+    assert_equal "show («at» + 1 = «at»)", tactics
+    assert_match(/\Atheorem _root_\.List\.«二倍»\.«a\.b» /, RbLean.theorem(:"List.二倍.«a.b»") { |n: Nat| n < 9 }.to_lean)
   end
 
   def test_rejects_what_it_cannot_translate

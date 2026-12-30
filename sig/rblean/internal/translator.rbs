@@ -5,9 +5,13 @@ module RbLean
       APP: Integer
       INFIX: Hash[Symbol, [String, Integer, Integer, Integer]]
       NAME: Regexp
+      PLAIN: Regexp
+      KEYWORDS: Array[String]
+      LOCAL: Regexp
 
       attr_reader functions: Array[String]
 
+      def self.quote: (String name, ?keywords: Array[String]) -> String
       def initialize: (Proc block, ?names: Array[Symbol], ?bare_names: bool) -> void
       def statement: () -> [Hash[Symbol, String], String]
       def conditions: () -> Array[String]
@@ -21,6 +25,10 @@ module RbLean
 
       def find: (Proc block) -> untyped
       def blocks_at: (String source, untyped where, absolute: bool) -> Array[untyped]
+      def loaded_from?: (String source, untyped iseq) -> bool
+      def quote: (String name) -> String
+      def compiled: (untyped value) -> untyped
+      def local_names: (untyped iseq) -> untyped
       def starts: (untyped node) -> Array[untyped]
       def parameters: (untyped node) -> Array[String]
       def body: (untyped node, ?Integer level) -> String
@@ -28,7 +36,9 @@ module RbLean
       def term: (untyped node, Integer level) -> String
       def translate_node: (untyped node) -> [String, Integer]
       def infix: (Symbol name, untyped left, untyped right) -> [String, Integer]
-      def integer: (untyped node) -> Integer?
+      def below_zero?: (untyped left, untyped right) -> bool
+      def integers: (untyped node) -> Array[untyped]?
+      def calculate: (Symbol name, untyped left, ?untyped right) -> untyped
       def unary: (untyped node, Array[untyped] args) -> [String, Integer]
       def array: (untyped node) -> [String, Integer]
       def conditional: (untyped node) -> [String, Integer]

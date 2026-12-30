@@ -121,7 +121,8 @@ def signature (e : Expr) : StateRefT (Array Name) MetaM (List (String × Json)) 
       if (← whnfR t).isSort then
         throwError "{e}'s argument {(← x.fvarId!.getUserName).eraseMacroScopes} is a type, which Ruby cannot pass"
       tree #[] t
-    return [("params", Json.arr params), ("result", ← tree #[] r)]
+    let names ← xs.mapM fun x => return toJson ((← x.fvarId!.getUserName).eraseMacroScopes.toString (escape := false))
+    return [("params", Json.arr params), ("names", Json.arr names), ("result", ← tree #[] r)]
 
 partial def describeFrom (named? : Option Name) (i : Nat) (acc : List (String × Json)) :
     StateRefT (Array Name) MetaM (List (String × Json)) := do

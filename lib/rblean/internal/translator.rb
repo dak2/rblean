@@ -18,9 +18,23 @@ module RbLean
         :and => ["∧", 35, 36, 35], :or => ["∨", 30, 31, 30], :implies => ["→", 25, 26, 25]
       }.freeze
       NAME = /\A[\p{L}_][\p{L}\p{N}_]*[?!]?\z/
-      private_constant :ATOM, :APP, :INFIX, :NAME
+      # Ruby's instructions that read or write a local
+      LOCAL = /[gs]et(?:local|blockparam)/
+      # The names that Lean reads without quotes, unless they are keywords
+      PLAIN = /\A[A-Za-z_α-κμ-ωΑ-ΟΡΤ-Ω\u{2100}-\u{214F}\u{1D49C}-\u{1D59F}][A-Za-z\d_'?!₀-₉α-κμ-ωΑ-ΟΡΤ-Ω\u{2100}-\u{214F}\u{1D49C}-\u{1D59F}]*\z/
+      KEYWORDS = %w[
+        abbrev at attribute axiom bif break by calc catch class coinductive continue def deriving do elab else end example exists export extends
+        finally for forall from fun generalizing have haveI hiding idbg if import in include inductive infix infixl infixr initialize instance
+        let letI local macro match meta mut mutual namespace nofun nomatch noncomputable nonrec notation omit opaque open partial postfix prefix
+        private protected public recall renaming repeat return scoped seal section show simproc sorry structure suffices syntax then theorem try
+        universe unless unsafe unseal until using variable where while with
+      ].freeze
+      private_constant :ATOM, :APP, :INFIX, :NAME, :LOCAL, :PLAIN, :KEYWORDS
 
       attr_reader :functions
+
+      # Not every name quoted: Lean reads `«n»` as `n`, but people read the theorem too.
+      def self.quote(name, keywords: KEYWORDS) = name.match?(PLAIN) && !keywords.include?(name) ? name : "«#{name}»"
 
       def initialize(block, names: [], bare_names: false)
         @binding = block.binding
@@ -87,8 +101,43 @@ module RbLean
         source = lines ? lines.join : (File.read(path) if iseq && File.file?(path))
         found = source ? blocks_at(source, iseq.to_a.dig(4, :code_location), absolute: lines.nil?) : []
         # Not the first of several: in irb, blocks of one shape on different lines cannot be told apart.
-        found.uniq(&:slice).size == 1 ? found.first : raise(ArgumentError, "cannot read the block's source at #{block.source_location.join(":")}")
+        place = block.source_location.join(":")
+        raise ArgumentError, "cannot read the block's source at #{place}" unless found.uniq(&:slice).size == 1
+        # Not translated: the block that runs is not the one in the file now.
+        raise ArgumentError, "the block at #{place} was edited after Ruby loaded it" unless lines || loaded_from?(source, iseq)
+
+        found.first
       end
+
+      # Not the file's time against the process's: a file may be edited and then loaded, or loaded again.
+      def loaded_from?(source, iseq)
+        # Not with warnings: Ruby already gave them when it loaded the file.
+        verbose = $VERBOSE
+        $VERBOSE = nil
+        loaded = [compiled(iseq.to_a), local_names(iseq)]
+        iseqs = [RubyVM::InstructionSequence.compile(source, iseq.path, iseq.absolute_path)]
+        iseqs.each { |i| i.each_child { iseqs << it } }
+        iseqs.any? { [compiled(it.to_a), local_names(it)] == loaded }
+      rescue SyntaxError
+        false
+      ensure
+        $VERBOSE = verbose
+      end
+
+      # The parts of an instruction sequence that depend only on the block and its place.
+      def compiled(value)
+        return value unless value.is_a?(Array)
+        return value.map { compiled(it) } unless value.first == "YARVInstructionSequence/SimpleDataFormat"
+
+        *names, body = value.values_at(10, 11, 12, 13)
+        # Not the line numbers and events among the instructions: Coverage and TracePoint may add to them.
+        # Not the slots of locals: a new variable outside the block moves them.
+        code = body.grep(Array).map { |name, *operands| [name, *operands.drop(name.match?(LOCAL) ? 1 : 0)] }
+        [value[4][:code_location], *names, code].map { compiled(it) }
+      end
+
+      # Not from to_a: it has only the slots of the locals outside the block.
+      def local_names(iseq) = iseq.disasm.scan(/#{LOCAL}\w*\s+(\S+)@/)
 
       # Not Prism.find: it needs a file, and in one edited since it was loaded its node id may be another node's.
       def blocks_at(source, where, absolute:)
@@ -167,25 +216,51 @@ module RbLean
 
       def infix(name, left, right)
         # Not `2 - 5`: Lean takes numbers of no stated type for natural ones, where that is 0.
-        return ["#{term(left, 65)} + -#{term(right, 76)}", 65] if name == :- && integer(left)&.<(integer(right) || -Float::INFINITY)
+        return ["#{term(left, 65)} + -#{term(right, 76)}", 65] if name == :- && below_zero?(left, right)
 
         symbol, level, left_level, right_level = INFIX.fetch(name)
         ["#{term(left, left_level)} #{symbol} #{term(right, right_level)}", level]
       end
 
-      # The value of an expression that has only known integers.
-      def integer(node)
+      def below_zero?(left, right)
+        # Not the values alone: two equal conditionals are always both the larger one or both the smaller.
+        return false if left.slice == right.slice
+
+        least = integers(left)&.min
+        most = integers(right)&.max if least
+        most ? least < most : false
+      end
+
+      # The values that an expression of known integers can have, or nil for any other.
+      def integers(node)
         case node
-        when Prism::IntegerNode then node.value
-        when Prism::ParenthesesNode then integer(single(node.body || reject(node)))
+        when Prism::IntegerNode then [node.value]
+        when Prism::ParenthesesNode then integers(single(node.body || reject(node)))
+        when Prism::ElseNode then integers(single(node.statements || reject(node)))
+        when Prism::IfNode
+          # Not the condition's value: it may name the theorem's variables.
+          branches = [single(node.statements || reject(node)), node.subsequent || reject(node)].map { integers(it) }
+          branches.flatten.uniq if branches.all?
         when Prism::LocalVariableReadNode
           name = node.name.to_s
           value = @binding.local_variable_get(name) unless @bare_names || @names.include?(name)
-          value if value.is_a?(Integer)
+          [value] if value.is_a?(Integer)
         when Prism::CallNode
-          operands = [node.receiver, *node.arguments&.arguments].map { integer(it) } if %i[+ - * -@].include?(node.name)
-          operands.first.public_send(node.name, *operands.drop(1)) if operands&.all?
+          operands = [node.receiver, *node.arguments&.arguments].map { integers(it) } if %i[+ - * / % ** -@].include?(node.name)
+          return unless operands&.all?
+
+          # Not worked out: such a power takes all memory, and Lean does not evaluate one above 256 either.
+          reject(node) if node.name == :** && operands.last.max > 10_000
+          operands.first.product(*operands.drop(1)).map { calculate(node.name, *it) }.uniq
         end
+      end
+
+      def calculate(name, left, right = nil)
+        # Not Ruby's ZeroDivisionError: Lean gives a value.
+        return name == :/ ? 0 : left if right&.zero? && %i[/ %].include?(name)
+
+        # Not Ruby's Rational: Lean rejects a negative exponent.
+        name == :** && right.negative? ? 0 : left.public_send(name, *right)
       end
 
       def array(node)
@@ -214,7 +289,7 @@ module RbLean
       def call(node)
         args = node.arguments&.arguments || []
         # Not a bare name: Lean would take a typo as a new implicit variable of the theorem.
-        return [node.name.to_s, ATOM] if node.variable_call? && (@bare_names || @names.include?(node.name.to_s))
+        return [quote(node.name.to_s), ATOM] if node.variable_call? && (@bare_names || @names.include?(node.name.to_s))
 
         reject(node) if node.safe_navigation? || node.variable_call?
         return infix(node.name, node.receiver, args.first) if INFIX.key?(node.name) && node.receiver && args.size == 1 && !node.block
@@ -233,19 +308,23 @@ module RbLean
       end
 
       def apply(node, args)
-        head = if !node.receiver then node.name.to_s
+        head = if !node.receiver then quote(node.name.to_s)
                # Not `f.call`: `f.(x)` is Ruby's way to apply a function held in a variable.
                # Not without an argument: `n.call` would become `n`, though Lean may have a function `Nat.call`.
                elsif node.name == :call && (args.any? || node.block) then receiver(node)
-               else "#{receiver(node)}.#{node.name}"
+               # Not for a keyword: after a dot, Lean reads it as a name.
+               else "#{receiver(node)}.#{self.class.quote(node.name.to_s, keywords: [])}"
                end
         # Not a method on a value, such as `xs.map`: only Lean knows its type, and so its full name.
-        named = node.receiver ? constant?(node.receiver) : !@names.include?(head)
+        named = node.receiver ? constant?(node.receiver) : !@names.include?(node.name.to_s)
         @functions << head if named
         args = args.map { term(it, ATOM) }
         args << function(node.block) if node.block
         [[head, *args].join(" "), args.empty? ? ATOM : APP]
       end
+
+      # Not a keyword among the tactics, such as `show`, unless the theorem has a variable of that name.
+      def quote(name) = self.class.quote(name, **({ keywords: [] } if @bare_names && !@names.include?(name)))
 
       def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
 
@@ -259,7 +338,7 @@ module RbLean
         reject(node) if params.empty?
         saved = @names
         @names += params
-        "(fun #{params.join(" ")} => #{body(node)})"
+        "(fun #{params.map { quote(it) }.join(" ")} => #{body(node)})"
       ensure
         @names = saved if saved
       end
@@ -267,7 +346,7 @@ module RbLean
       def variable(node)
         name = node.name.to_s
         # Not a Ruby value among the tactics: `simp [double]` names Lean's double.
-        return [name, ATOM] if @bare_names || @names.include?(name)
+        return [quote(name), ATOM] if @bare_names || @names.include?(name)
 
         # Not reachable for a variable the block itself sets: an assignment is rejected before it.
         literal(@binding.local_variable_get(name)) || reject(node)

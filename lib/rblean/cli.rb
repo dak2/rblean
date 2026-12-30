@@ -40,6 +40,8 @@ module RbLean
 
     def dispatch(argv)
       args = parser.parse(argv)
+      return run_version(args) if @options[:version]
+
       command = args.shift
       case command
       when "check" then run_check(args)
@@ -60,6 +62,8 @@ module RbLean
       OptionParser.new do |o|
         o.on("-d", "--dir DIR") { |v| @options[:dir] = v }
         o.on("--json") { @options[:json] = true }
+        # Not OptionParser's own --version: it exits with "version unknown".
+        o.on("-v", "--version") { @options[:version] = true }
         o.on("-h", "--help") do
           @out.puts(USAGE)
           throw :rblean_exit, EXIT_OK
@@ -127,7 +131,7 @@ module RbLean
     def print_axioms(doc, name, source)
       axioms = doc.axioms(name, source)
       @out.puts(axioms.empty? ? "no axioms" : axioms)
-      EXIT_OK
+      exit_code(axioms)
     rescue TermError => e
       raise UsageError, e.message
     end
@@ -136,11 +140,13 @@ module RbLean
       axioms = doc.declaration_axioms(source)
       @out.puts("no declarations") if axioms.empty?
       axioms.each { |decl, list| @out.puts("#{decl}: #{list.empty? ? "no axioms" : list.join(", ")}") }
-      axioms.values.any? { |list| list.include?("sorryAx") } ? EXIT_FAILED : EXIT_OK
+      exit_code(axioms.values.flatten)
     rescue SourceError => e
       e.errors.each { |m| @err.puts("#{file}:#{m.line}:#{m.column}: error: #{m.text}") }
       EXIT_FAILED
     end
+
+    def exit_code(axioms) = axioms.include?("sorryAx") ? EXIT_FAILED : EXIT_OK
 
     def parse_location(arg)
       m = arg.match(/\A(.+):(\d+):(\d+)\z/)

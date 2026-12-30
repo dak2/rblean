@@ -17,7 +17,7 @@ module RbLean
     def by(tactics = nil, &block)
       raise ArgumentError, "give either Lean text or a block" if tactics.nil? == block.nil?
 
-      with(tactics: tactics || Internal::Translator.new(block, bare_names: true).tactics)
+      with(tactics: tactics || Internal::Translator.new(block, names: variables.keys, bare_names: true).tactics)
     end
 
     def to_lean = declaration([])
@@ -38,6 +38,14 @@ module RbLean
     end
 
     protected
+
+    # Not `List.twice` as is: Lean reads a theorem of that name inside List, where `reverse` is List.reverse and not the source's.
+    def lean_name = name.include?(".") ? root_name : quoted_name
+
+    def root_name = "_root_.#{quoted_name.delete_prefix("_root_.")}"
+
+    # Not a part that has its quotes: `«a.b»` holds a dot.
+    def quoted_name = name.gsub(/«[^»]*»|[^.«]+/) { it.start_with?("«") ? it : quote(it) }
 
     # Not left to Lean: in an open namespace, a lemma named `max` changes what `max n m` means here, and could make it true.
     def reject_name_of(lemma)
@@ -64,16 +72,18 @@ module RbLean
     end
 
     def declaration(lemmas)
-      "theorem #{name}#{binders} :\n    #{conclusion} := by\n#{(tactics || default_tactics(lemmas)).gsub(/^(?=.)/, "  ").chomp}\n"
+      "theorem #{lean_name}#{binders} :\n    #{conclusion} := by\n#{(tactics || default_tactics(lemmas)).gsub(/^(?=.)/, "  ").chomp}\n"
     end
 
-    def binders = [*variables, *hypotheses].map { |n, type| " (#{n} : #{type})" }.join
+    def quote(name) = Internal::Translator.quote(name.to_s)
+
+    def binders = [*variables, *hypotheses].map { |n, type| " (#{quote(n)} : #{type})" }.join
 
     # Not only the proofs with the lemmas: one that grind searches too long would lose a theorem proved without it.
     def default_tactics(lemmas)
       # Not in grind's list: it rejects the whole list for a lemma it finds no pattern in, such as `n + 0 = n`.
       # Not the bare name alone: it is ambiguous when the source opens a namespace that has the same name.
-      given = lemmas.map { "(first | have := #{it.name} | have := _root_.#{it.name}); " }.join
+      given = lemmas.map { "(first | have := #{it.lean_name} | have := #{it.root_name}); " }.join
       proofs = [*default_proofs, *(default_proofs { "(#{given}#{it})" } unless lemmas.empty?)]
       proofs.one? ? proofs.first : "first\n| #{proofs.join("\n| ")}"
     end
@@ -92,12 +102,12 @@ module RbLean
     end
 
     # Not only one kind: induction on a variable misses `fib n`, and fun_induction calls whose arguments are not variables.
-    def inductions = [*variables.keys.map { "induction #{it}#{generalizing(it)}" }, *functions.map { "fun_induction #{it}" }]
+    def inductions = [*variables.keys.map { "induction #{quote(it)}#{generalizing(it)}" }, *functions.map { "fun_induction #{it}" }]
 
     def generalizing(name)
       # Not a variable that the type names, such as the `a` of `List a`: Lean rejects it.
       others = variables.keys.reject { it == name || word?(it, variables[name]) }
-      " generalizing #{others.join(" ")}" unless others.empty?
+      " generalizing #{others.map { quote(it) }.join(" ")}" unless others.empty?
     end
 
     def word?(name, text) = text.match?(/(?<![\p{L}\p{N}_])#{Regexp.escape(name)}(?![\p{L}\p{N}_'!?])/)
@@ -122,7 +132,10 @@ module RbLean
     STANDARD_AXIOMS = %w[propext Classical.choice Quot.sound].freeze
     # Not Lean's default: a misspelled name or a Ruby constant would become a variable that stands for any value.
     NO_AUTO_IMPLICIT = "set_option autoImplicit false"
-    private_constant :STANDARD_AXIOMS, :NO_AUTO_IMPLICIT
+    LITERALS = File.read(File.join(__dir__, "literals.lean"), encoding: Encoding::UTF_8).freeze
+    # Not every theorem is checked for numbers that wrap: it needs `import Lean`, which takes longer than most proofs.
+    WRAPPING = /\b(?:Fin|BitVec|U?Int(?:8|16|32|64)|[UI]Size)\b/
+    private_constant :STANDARD_AXIOMS, :NO_AUTO_IMPLICIT, :LITERALS, :WRAPPING
 
     private
 
@@ -148,11 +161,13 @@ module RbLean
       errors = timed("prove") { elaborate(text, timeout:) }.errors
       unless errors.empty?
         timed("prove") { check_statement(theorems, timeout) }
+        timed("prove") { reject_wrapped_numbers(theorem, timeout) }
         raise ProofError.new(theorem.name, errors:, **(explain ? failure(theorems, timeout) : {}))
       end
 
+      timed("prove") { reject_wrapped_numbers(theorem, timeout) }
       # Not success? alone: Lean accepts a proof by sorry, or from any axiom the source declares.
-      axioms = timed("prove") { theorem_axioms(theorem.name, text, timeout) } - STANDARD_AXIOMS
+      axioms = timed("prove") { theorem_axioms(theorem.__send__(:lean_name), text, timeout) } - STANDARD_AXIOMS
       axioms.empty? || raise(ProofError.new(theorem.name, axioms:))
     end
 
@@ -206,6 +221,16 @@ module RbLean
       raise TermError, errors.map(&:text).join("\n")
     end
 
+    # Not left as Lean reads them: `x >= 256` for a UInt8 is `x >= 0` there, which is true.
+    def reject_wrapped_numbers(theorem, timeout)
+      stated = theorem.with(name: "_root_.rblean_statement", tactics: "sorry")
+      return unless "#{theorem.source}\n#{stated.to_lean}".match?(WRAPPING) && stated.to_lean.match?(/\d/)
+
+      action = "show Lean.Meta.MetaM Unit from do IO.println (Lean.toJson (← RbLeanLiterals.wrapped `rblean_statement)).compress"
+      wrapped = JSON.parse(evaluate(theorem_text([stated]), action, timeout:, commands: LITERALS))
+      raise TermError, "#{wrapped.uniq.join(", ")}: Lean would take another number for it" unless wrapped.empty?
+    end
+
     def theorem_axioms(name, text, timeout)
       axioms(name, text, timeout:)
     rescue TermError
@@ -215,8 +240,10 @@ module RbLean
 
     def theorem_counterexample(theorem, count:, random:, timeout:)
       source = theorem.source
+      timed("counterexample") { reject_wrapped_numbers(theorem, timeout) }
       # Not the theorem's own name: under `open Classical`, em would also be Classical.em.
-      name = "#{theorem.name}.counterexample"
+      # Not in the theorem's namespace, for the reason that lean_name gives.
+      name = "#{theorem.__send__(:root_name)}.counterexample"
       # Not without the last argument: counterexample gives it the block's result, which a theorem has no use for.
       binders = "#{theorem.__send__(:binders)} (_ : Bool)"
       text = -"#{source}\n#{NO_AUTO_IMPLICIT}\ndef #{name}#{binders} : Bool :=\n  decide (#{theorem.conclusion})"
@@ -226,9 +253,11 @@ module RbLean
       found = counterexample(name, text, count:, random:, timeout:) { true }
       return unless found
 
-      # Not every variable: one whose type is a proposition, such as `h: "n > 0"`, has no value.
+      # Not only the theorem's variables: Lean puts those of the source's `variable` before them.
       _, info = describe(name, text, "counterexample", timeout)
-      theorem.variables.keys.zip(info["params"]).reject { _2.key?("proof") }.map(&:first).zip(found.first).to_h
+      # Not every one: one whose type is a proposition, such as `h: "n > 0"`, has no value.
+      names = info["names"].zip(info["params"])[...-1].filter_map { |n, type| n.to_sym unless type.key?("proof") }
+      names.zip(found.first).to_h
     rescue SourceError => e
       # Not a SourceError for the theorem's own lines: the caller's source does not have them.
       raise if e.errors.any? { it.line <= source.count("\n") + 1 }

@@ -75,10 +75,27 @@ class TheoremIntegrationTest < Minitest::Test
     difference = RbLean.theorem(:t) { low - high >= 0 }
     RbLean.start do
       assert_equal [false, false], [call.prove, difference.prove]
+      assert_same false, RbLean.theorem(:t) { low - (low**2) >= 0 }.prove
+      assert_same false, RbLean.theorem(:t) { |n: Nat| low - (n > 0 ? high : 0) >= 0 }.prove # rubocop:disable Style/NumericPredicate
       assert_predicate RbLean.theorem(:t) { |n: Int| n + (low - high) == n - 3 }, :prove
       # Not natural numbers
       assert_raises(RbLean::TermError) { RbLean.theorem(:t) { |n: Nat| n == n + (1 - 2 + 1) }.prove }
       assert_raises(RbLean::TermError) { RbLean.theorem(:t) { |xs: List[Nat]| xs.take(low - high) == [] }.prove }
+    end
+  end
+
+  def test_prove_uses_the_functions_of_the_source_whatever_the_name
+    source = "def reverse (xs : List Nat) : List Nat := []\ndef push (n : Nat) := n\ndef Stack.push (n : Nat) := n + 1"
+    twice = RbLean.theorem("List.twice", source) { |xs: List[Nat]| reverse(reverse(xs)) == xs }
+    same = RbLean.theorem(:Stack, source) { |n: Nat| push(n) == n }
+    RbLean.start do
+      assert_equal [false, { xs: [0] }], [twice.prove, twice.counterexample]
+      assert_equal [true, nil], [same.prove, same.counterexample]
+      # In an open namespace too, with a lemma and with another theorem of that name
+      open = "namespace Demo\ntheorem List.zero : True := trivial"
+      zero = RbLean.theorem("List.zero", open) { |n: Nat| 0 + n == n }
+      assert_equal [true, false], [zero.prove, zero.by("sorry").prove]
+      assert RbLean.theorem(:t, open) { |n: Nat| 0 + n == n }.prove(lemma: zero)
     end
   end
 
@@ -251,6 +268,24 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_rejects_numbers_too_large_for_their_type
+    RbLean.start do
+      large = RbLean.theorem(:t) { |x: UInt8| x >= 256 }
+      %i[prove prove! counterexample].each do |method|
+        error = assert_raises(RbLean::TermError) { large.public_send(method) }
+        assert_equal "256 does not fit in UInt8: Lean would take another number for it", error.message
+      end
+      {
+        "3 does not fit in Fin 3" => RbLean.theorem(:t) { |i: Fin[3]| i < 3 },
+        "-129 does not fit in Int8" => RbLean.theorem(:t) { |x: Int8| x >= -129 },
+        "300 does not fit in Byte" => RbLean.theorem(:t, "abbrev Byte := UInt8") { |n: Nat, x: Byte| n > 300 }.where { x < 300 } # rubocop:disable Lint/UnusedBlockArgument
+      }.each do |message, theorem|
+        assert_match(/\A#{message}:/, assert_raises(RbLean::TermError) { theorem.prove }.message)
+      end
+      assert_predicate RbLean.theorem(:t) { |x: Int8, i: Fin[3]| x >= -128 && i <= 2 }, :prove
+    end
+  end
+
   def test_counterexample
     RbLean.start do |lean|
       sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
@@ -271,6 +306,53 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_counterexample_names_the_variables_of_the_source
+    RbLean.start do
+      theorem = RbLean.theorem(:t, "variable (N : Nat)") { |xs: List[Nat]| xs.length <= N }
+      assert_equal({ N: 0, xs: [0] }, theorem.counterexample)
+      assert_equal({ N: 1, xs: [0, 0] }, theorem.where { N > 0 }.counterexample) # rubocop:disable Style/NumericPredicate
+      assert_equal "t is false for N = 0, xs = [0]", assert_raises(RbLean::ProofError) { theorem.prove! }.message
+    end
+  end
+
+  def test_counterexample_next_to_the_numbers_in_the_theorem_and_its_source
+    RbLean.start do
+      free = RbLean.theorem(:t, "def free (total : Nat) : Bool := total >= 5000") { |total: Nat| free(total) == (total > 5000) }
+      assert_equal({ total: 5000 }, free.counterexample)
+      assert_equal({ n: 5100 }, RbLean.theorem(:t) { |n: Nat| n < 5100 }.where { n >= 4990 }.counterexample)
+      assert_equal({ x: 200 }, RbLean.theorem(:t) { |x: UInt8| x != 200 }.counterexample)
+    end
+  end
+
+  # rubocop:disable-next Naming/AsciiIdentifiers, Naming/VariableName
+  def test_names_that_lean_cannot_read_without_quotes
+    source = <<~LEAN
+      def «二倍» : Nat → Nat
+        | 0 => 0
+        | n + 1 => «二倍» n + 2
+    LEAN
+    RbLean.start do
+      double = RbLean.theorem(:二倍の定理, source) { |年齢: Nat, from: Nat| 二倍(年齢) + from == from + (2 * 年齢) }
+      assert_predicate double, :prove
+      small = RbLean.theorem(:"数.小さい", source) { |年齢: Nat, at: Nat| 二倍(年齢) < 7 || at > 2 }
+      assert_equal "数.小さい is false for 年齢 = 4, at = 0", assert_raises(RbLean::ProofError) { small.prove! }.message
+      assert RbLean.theorem(:t, source) { |at: Nat| 二倍(at) == 2 * at }.prove(lemma: double)
+    end
+  end
+
+  def test_counterexample_when_lean_cannot_compute_large_values
+    fib = <<~LEAN
+      def fib : Nat → Nat
+        | 0 => 0
+        | 1 => 1
+        | n + 2 => fib n + fib (n + 1)
+    LEAN
+    RbLean.start do
+      assert_nil RbLean.theorem(:t, fib) { |n: Nat| fib(n) != 1000 }.counterexample
+      assert_equal({ n: 7 }, RbLean.theorem(:t, fib) { |n: Nat| fib(n) < 13 }.counterexample)
+    end
+  end
+
   def test_counterexample_lean_cannot_test
     RbLean.start do
       even = RbLean.theorem(:even, "def one := 1\n") { |n: Nat| Exists { |k| n == 2 * k } }
@@ -279,6 +361,8 @@ class TheoremIntegrationTest < Minitest::Test
       assert_match(/argument p is a type/, assert_raises(RbLean::TermError) { em.counterexample }.message)
       double = RbLean.theorem(:t, 'def double (n : Nat) : Nat := n + "a"') { |n: Nat| double(n) == 2 * n }
       assert_equal 1, assert_raises(RbLean::SourceError) { double.counterexample }.errors.first.line
+      missing = RbLean.theorem(:t, "import Missing") { |x: UInt8| x >= 1 }
+      assert_equal 1, assert_raises(RbLean::SourceError) { missing.counterexample }.errors.first.line
       assert_equal "counterexample", assert_raises(RbLean::TimeoutError) { even.counterexample(timeout: 0.001) }.method_name
     end
   end
