@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.16.0](https://github.com/dak2/rblean/compare/v0.15.0...v0.16.0) (2026-12-30)
+
+
+### Features
+
+* let theorems use a server that is already running ([#136](https://github.com/dak2/rblean/issues/136)) ([5293643](https://github.com/dak2/rblean/commit/5293643be38fcd44d65c8a5434299c6b3c14de10))
+* try values next to a theorem's numbers in counterexample ([#157](https://github.com/dak2/rblean/issues/157)) ([d611160](https://github.com/dak2/rblean/commit/d611160713521d729890c5c640afd264f17c2a98))
+
+
+### Bug Fixes
+
+* exit 1 from `rblean axioms FILE NAME` when the proof uses sorry ([#159](https://github.com/dak2/rblean/issues/159)) ([73fa7f0](https://github.com/dak2/rblean/commit/73fa7f019fb684f3bde9d4f486ddf8176df39146))
+* give a counterexample's values to the right variables ([#154](https://github.com/dak2/rblean/issues/154)) ([97cab75](https://github.com/dak2/rblean/commit/97cab750a7e6600f7c49728e1ac816ac5aa2a083))
+* keep Ruby's meaning of a difference with powers, quotients or conditionals ([#151](https://github.com/dak2/rblean/issues/151)) ([cdaa02c](https://github.com/dak2/rblean/commit/cdaa02c6e7edd87438fb4ca211c46c0771dcf9e6))
+* keep the source's functions in a theorem with a dotted name ([#153](https://github.com/dak2/rblean/issues/153)) ([0ad9fe4](https://github.com/dak2/rblean/commit/0ad9fe4017d4b59ef8d7044be3ba9a862545564f))
+* print the version for `rblean --version` ([#160](https://github.com/dak2/rblean/issues/160)) ([de7ef73](https://github.com/dak2/rblean/commit/de7ef7322cab8cb45ee0edaab2a5e1a94223c5d4))
+* quote the names that Lean cannot read in a theorem ([#158](https://github.com/dak2/rblean/issues/158)) ([70feee2](https://github.com/dak2/rblean/commit/70feee26691b982e9cde88f14eadae77626638c7))
+* refuse a number too large for its type in a theorem ([#156](https://github.com/dak2/rblean/issues/156)) ([791858e](https://github.com/dak2/rblean/commit/791858e1da659c05c5bd8b0c2fc2d516b642bc2d))
+* refuse a theorem's block that was edited after it was loaded ([#155](https://github.com/dak2/rblean/issues/155)) ([84aac6a](https://github.com/dak2/rblean/commit/84aac6a6f4484032400d19c11d904ed5171d0148))
+
 ## [0.15.0](https://github.com/dak2/rblean/compare/v0.14.0...v0.15.0) (2026-12-28)
 
 
