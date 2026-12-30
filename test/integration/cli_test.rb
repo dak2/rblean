@@ -116,8 +116,10 @@ class CLITest < Minitest::Test
   def test_version
     skip "lean not found" unless lean_available?
 
-    code, out, = run_cli("version")
-    assert_equal 0, code
-    assert_match(/\Arblean #{Regexp.escape(RbLean::VERSION)}\nLean \(version \d/, out)
+    %w[version --version -v].each do |arg|
+      code, out, = run_cli(arg)
+      assert_equal 0, code
+      assert_match(/\Arblean #{Regexp.escape(RbLean::VERSION)}\nLean \(version \d/, out)
+    end
   end
 end
