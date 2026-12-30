@@ -18,7 +18,9 @@ module RbLean
         :and => ["∧", 35, 36, 35], :or => ["∨", 30, 31, 30], :implies => ["→", 25, 26, 25]
       }.freeze
       NAME = /\A[\p{L}_][\p{L}\p{N}_]*[?!]?\z/
-      private_constant :ATOM, :APP, :INFIX, :NAME
+      # Ruby's instructions that read or write a local
+      LOCAL = /[gs]et(?:local|blockparam)/
+      private_constant :ATOM, :APP, :INFIX, :NAME, :LOCAL
 
       attr_reader :functions
 
@@ -87,8 +89,43 @@ module RbLean
         source = lines ? lines.join : (File.read(path) if iseq && File.file?(path))
         found = source ? blocks_at(source, iseq.to_a.dig(4, :code_location), absolute: lines.nil?) : []
         # Not the first of several: in irb, blocks of one shape on different lines cannot be told apart.
-        found.uniq(&:slice).size == 1 ? found.first : raise(ArgumentError, "cannot read the block's source at #{block.source_location.join(":")}")
+        place = block.source_location.join(":")
+        raise ArgumentError, "cannot read the block's source at #{place}" unless found.uniq(&:slice).size == 1
+        # Not translated: the block that runs is not the one in the file now.
+        raise ArgumentError, "the block at #{place} was edited after Ruby loaded it" unless lines || loaded_from?(source, iseq)
+
+        found.first
       end
+
+      # Not the file's time against the process's: a file may be edited and then loaded, or loaded again.
+      def loaded_from?(source, iseq)
+        # Not with warnings: Ruby already gave them when it loaded the file.
+        verbose = $VERBOSE
+        $VERBOSE = nil
+        loaded = [compiled(iseq.to_a), local_names(iseq)]
+        iseqs = [RubyVM::InstructionSequence.compile(source, iseq.path, iseq.absolute_path)]
+        iseqs.each { |i| i.each_child { iseqs << it } }
+        iseqs.any? { [compiled(it.to_a), local_names(it)] == loaded }
+      rescue SyntaxError
+        false
+      ensure
+        $VERBOSE = verbose
+      end
+
+      # The parts of an instruction sequence that depend only on the block and its place.
+      def compiled(value)
+        return value unless value.is_a?(Array)
+        return value.map { compiled(it) } unless value.first == "YARVInstructionSequence/SimpleDataFormat"
+
+        *names, body = value.values_at(10, 11, 12, 13)
+        # Not the line numbers and events among the instructions: Coverage and TracePoint may add to them.
+        # Not the slots of locals: a new variable outside the block moves them.
+        code = body.grep(Array).map { |name, *operands| [name, *operands.drop(name.match?(LOCAL) ? 1 : 0)] }
+        [value[4][:code_location], *names, code].map { compiled(it) }
+      end
+
+      # Not from to_a: it has only the slots of the locals outside the block.
+      def local_names(iseq) = iseq.disasm.scan(/#{LOCAL}\w*\s+(\S+)@/)
 
       # Not Prism.find: it needs a file, and in one edited since it was loaded its node id may be another node's.
       def blocks_at(source, where, absolute:)
