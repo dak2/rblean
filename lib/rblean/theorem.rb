@@ -230,9 +230,11 @@ module RbLean
       found = counterexample(name, text, count:, random:, timeout:) { true }
       return unless found
 
-      # Not every variable: one whose type is a proposition, such as `h: "n > 0"`, has no value.
+      # Not only the theorem's variables: Lean puts those of the source's `variable` before them.
       _, info = describe(name, text, "counterexample", timeout)
-      theorem.variables.keys.zip(info["params"]).reject { _2.key?("proof") }.map(&:first).zip(found.first).to_h
+      # Not every one: one whose type is a proposition, such as `h: "n > 0"`, has no value.
+      names = info["names"].zip(info["params"])[...-1].filter_map { |n, type| n.to_sym unless type.key?("proof") }
+      names.zip(found.first).to_h
     rescue SourceError => e
       # Not a SourceError for the theorem's own lines: the caller's source does not have them.
       raise if e.errors.any? { it.line <= source.count("\n") + 1 }
