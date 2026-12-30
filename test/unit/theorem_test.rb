@@ -21,6 +21,12 @@ class TheoremTest < Minitest::Test
     LEAN
   end
 
+  def test_a_dotted_name_opens_no_namespace
+    %w[List.twice _root_.List.twice].each do |name|
+      assert_equal "theorem _root_.List.twice (n : Nat) :", RbLean.theorem(name) { |n: Nat| n == n }.to_lean.lines.first.chomp # rubocop:disable Lint/BinaryOperatorWithIdenticalOperands
+    end
+  end
+
   def test_where_names_the_theorem_variables
     n = 5
     limit = n

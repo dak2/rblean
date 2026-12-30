@@ -39,6 +39,9 @@ module RbLean
 
     protected
 
+    # Not `List.twice` as is: Lean reads a theorem of that name inside List, where `reverse` is List.reverse and not the source's.
+    def lean_name = name.include?(".") ? "_root_.#{name.delete_prefix("_root_.")}" : name
+
     # Not left to Lean: in an open namespace, a lemma named `max` changes what `max n m` means here, and could make it true.
     def reject_name_of(lemma)
       used = lemma.name.delete("«»").split(".").last
@@ -64,7 +67,7 @@ module RbLean
     end
 
     def declaration(lemmas)
-      "theorem #{name}#{binders} :\n    #{conclusion} := by\n#{(tactics || default_tactics(lemmas)).gsub(/^(?=.)/, "  ").chomp}\n"
+      "theorem #{lean_name}#{binders} :\n    #{conclusion} := by\n#{(tactics || default_tactics(lemmas)).gsub(/^(?=.)/, "  ").chomp}\n"
     end
 
     def binders = [*variables, *hypotheses].map { |n, type| " (#{n} : #{type})" }.join
@@ -73,7 +76,7 @@ module RbLean
     def default_tactics(lemmas)
       # Not in grind's list: it rejects the whole list for a lemma it finds no pattern in, such as `n + 0 = n`.
       # Not the bare name alone: it is ambiguous when the source opens a namespace that has the same name.
-      given = lemmas.map { "(first | have := #{it.name} | have := _root_.#{it.name}); " }.join
+      given = lemmas.map { "(first | have := #{it.lean_name} | have := _root_.#{it.name.delete_prefix("_root_.")}); " }.join
       proofs = [*default_proofs, *(default_proofs { "(#{given}#{it})" } unless lemmas.empty?)]
       proofs.one? ? proofs.first : "first\n| #{proofs.join("\n| ")}"
     end
@@ -152,7 +155,7 @@ module RbLean
       end
 
       # Not success? alone: Lean accepts a proof by sorry, or from any axiom the source declares.
-      axioms = timed("prove") { theorem_axioms(theorem.name, text, timeout) } - STANDARD_AXIOMS
+      axioms = timed("prove") { theorem_axioms(theorem.__send__(:lean_name), text, timeout) } - STANDARD_AXIOMS
       axioms.empty? || raise(ProofError.new(theorem.name, axioms:))
     end
 
@@ -216,7 +219,8 @@ module RbLean
     def theorem_counterexample(theorem, count:, random:, timeout:)
       source = theorem.source
       # Not the theorem's own name: under `open Classical`, em would also be Classical.em.
-      name = "#{theorem.name}.counterexample"
+      # Not in the theorem's namespace, for the reason that lean_name gives.
+      name = "_root_.#{theorem.name.delete_prefix("_root_.")}.counterexample"
       # Not without the last argument: counterexample gives it the block's result, which a theorem has no use for.
       binders = "#{theorem.__send__(:binders)} (_ : Bool)"
       text = -"#{source}\n#{NO_AUTO_IMPLICIT}\ndef #{name}#{binders} : Bool :=\n  decide (#{theorem.conclusion})"
