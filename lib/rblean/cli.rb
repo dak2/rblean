@@ -40,6 +40,8 @@ module RbLean
 
     def dispatch(argv)
       args = parser.parse(argv)
+      return run_version(args) if @options[:version]
+
       command = args.shift
       case command
       when "check" then run_check(args)
@@ -60,6 +62,8 @@ module RbLean
       OptionParser.new do |o|
         o.on("-d", "--dir DIR") { |v| @options[:dir] = v }
         o.on("--json") { @options[:json] = true }
+        # Not OptionParser's own --version: it exits with "version unknown".
+        o.on("-v", "--version") { @options[:version] = true }
         o.on("-h", "--help") do
           @out.puts(USAGE)
           throw :rblean_exit, EXIT_OK
