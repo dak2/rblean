@@ -3,6 +3,7 @@ module RbLean
 
   def self?.start: (?project: String?, ?strict: bool, ?timeout: Numeric, ?scratch: Integer, ?logger: untyped) -> Server
                | [T] (?project: String?, ?strict: bool, ?timeout: Numeric, ?scratch: Integer, ?logger: untyped) { (Server) -> T } -> T
+  def self?.with_server: [T] (Server server) { () -> T } -> T
   def self?.elaborate: (String source, ?project: String?, ?strict: bool, ?timeout: Numeric?) -> Result
   def self?.elaborate_file: (String path, ?project: String?, ?strict: bool, ?timeout: Numeric?) -> Result
   def self?.check: (project: String, ?paranoid: bool) -> CheckReport
