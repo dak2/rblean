@@ -139,7 +139,7 @@ sub_add.by("sorry").prove!
 # RbLean::ProofError: sub_add is proved only by assuming sorryAx
 ```
 
-`counterexample` tries small generated values that satisfy every `where`, as it does [for Ruby code](#test-ruby-code-against-a-lean-property), so `nil` is not a proof. It raises `TermError` when Lean cannot decide a condition or the conclusion, such as `Exists { |k| n == 2 * k }`, or when a variable is a type, a proposition or a function.
+`counterexample` tries small generated values, and values next to the numbers in the source and the theorem, that satisfy every `where`, as it does [for Ruby code](#test-ruby-code-against-a-lean-property), so `nil` is not a proof. It raises `TermError` when Lean cannot decide a condition or the conclusion, such as `Exists { |k| n == 2 * k }`, or when a variable is a type, a proposition or a function.
 
 The first call starts Lean, and later ones reuse it until Ruby exits. Inside a [`RbLean.start`](#keep-a-server-running) block, theorems use that block's server instead, so its options apply and Lean stops with the block:
 
@@ -300,7 +300,7 @@ Calling a bound function raises `TermError` when Lean rejects a value, `SourceEr
 
 ### Test Ruby code against a Lean property
 
-`counterexample` runs the block on values generated from a Lean property's argument types and asks Lean whether each result satisfies it. The property is a function returning `Bool` whose last argument is the block's result. It returns failing inputs, shrunk while they still fail (for up to 50 rounds, and not past a value the block raises on), and the block's result, or `nil`. This tests the Ruby code on many values; it does not prove it.
+`counterexample` runs the block on values generated from a Lean property's argument types, small ones first and then ones next to the numbers in the source, and asks Lean whether each result satisfies it. The property is a function returning `Bool` whose last argument is the block's result. It returns failing inputs, shrunk while they still fail (for up to 50 rounds, and not past a value the block raises on), and the block's result, or `nil`. This tests the Ruby code on many values; it does not prove it.
 
 ```ruby
 source = <<~LEAN

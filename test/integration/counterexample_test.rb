@@ -203,12 +203,13 @@ class CounterexampleIntegrationTest < Minitest::Test
         def evens (xs : List {n : Nat // n % 2 = 0}) (m : Nat) : Bool := m % 2 == 0
         def positive (n : Nat) (m : {m : Nat // m > 0}) : Bool := m.val == n + 1
         def huge (n : {n : Nat // n > 1000}) (m : Nat) : Bool := m == n.val
+        def never (n : {n : Nat // n < 0}) (m : Nat) : Bool := m == n.val
         structure 𝔾 where
           n : {n : Nat // n > 0}
           xs : List {x : Int // x < 0}
         def 𝔾.ok (g : 𝔾) (m : Int) : Bool := m == g.n.val + (g.xs.map (·.val)).sum
         inductive 𝕜 where
-          | big (n : {n : Nat // n > 1000})
+          | never (n : {n : Nat // n < 0})
         def 𝕜.ok (k : 𝕜) (m : Nat) : Bool := m > 0
         def wrap (n : Nat) (g : 𝔾) : Bool := g.n.val == n
       LEAN
@@ -218,8 +219,9 @@ class CounterexampleIntegrationTest < Minitest::Test
       assert_nil l.counterexample("evens", source, &:sum)
       # Not an error for a result outside the subtype: the block broke the property, so it is a counterexample.
       assert_equal [[0], 0], l.counterexample("positive", source) { |n| n }
+      assert_equal [[1001], 0], l.counterexample("huge", source) { 0 }
       assert_equal "no generated inputs satisfy a subtype's condition",
-                   assert_raises(RbLean::TermError) { l.counterexample("huge", source) { 0 } }.message
+                   assert_raises(RbLean::TermError) { l.counterexample("never", source) { 0 } }.message
       # Not called with 0 or a non-negative element: Lean drops the structures whose fields fail their condition.
       assert_nil(l.counterexample("𝔾.ok", source) { |g| g.n.positive? && g.xs.all?(&:negative?) ? g.n + g.xs.sum : raise("got #{g}") })
       g = l.bind("𝔾", source)

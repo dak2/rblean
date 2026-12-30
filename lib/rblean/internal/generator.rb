@@ -27,9 +27,17 @@ module RbLean
         "(#{at}#{tree["const"]} #{args.map { type(it) }.join(" ")})"
       end
 
-      def initialize(types, random)
+      # The numbers in a Lean source, and those next to them.
+      # Not digits in a name or after a point, such as `UInt8`, `x1` and `p.1`.
+      def self.numbers(source)
+        found = source.scan(/(?<![\p{L}\p{N}_.])(?:0[xX]\h+|\d[\d_]*)/).map { it.match?(/\A0x/i) ? it.hex : it.to_i }
+        found.uniq.flat_map { [it - 1, it, it + 1, -it - 1, -it, -it + 1] }.uniq
+      end
+
+      def initialize(types, random, numbers = [])
         @types = types
         @random = random
+        @numbers = numbers
       end
 
       # Not the tree alone: a structure's field may be a subtype too, and its condition applies the same way.
@@ -47,14 +55,15 @@ module RbLean
         args = tree["args"]
         n = [size, 0].max
         case tree["const"]
-        when "Nat" then Node.new(tree, @random.rand(0..(2 * n)), [])
-        when "Int" then Node.new(tree, @random.rand((-2 * n)..(2 * n)), [])
-        when "Float" then Node.new(tree, @random.rand((-2 * n)..(2 * n)) / 2.0, [])
+        when "Nat" then Node.new(tree, number(0..) || @random.rand(0..(2 * n)), [])
+        when "Int" then Node.new(tree, number(nil..nil) || @random.rand((-2 * n)..(2 * n)), [])
+        # Not beyond 2**53: a Float skips integers there.
+        when "Float" then Node.new(tree, number(-(2**53)..(2**53))&.to_f || (@random.rand((-2 * n)..(2 * n)) / 2.0), [])
         when "Bool" then Node.new(tree, @random.rand(2).zero?, [])
         when "String" then Node.new(tree, STRINGS[@random.rand(0..[n, STRINGS.size - 1].min)], [])
         when "Char" then Node.new(tree, CHARS[@random.rand(CHARS.size)], [])
-        when *FIXED.keys then Node.new(tree, fixed(FIXED[tree["const"]], n), [])
-        when "Fin" then Node.new(tree, @random.rand(0..[2 * n, fin_size(tree) - 1].min), [])
+        when *FIXED.keys then Node.new(tree, number(FIXED[tree["const"]]) || fixed(FIXED[tree["const"]], n), [])
+        when "Fin" then Node.new(tree, number(0...fin_size(tree)) || @random.rand(0..[2 * n, fin_size(tree) - 1].min), [])
         # Not `n / 2` as for List: a Vector cannot be empty, so its elements keep the size, as for Prod, to reach DEPTH.
         when "Vector" then Node.new(tree, nil, Array.new(fin_size(tree, 1)) { value(args[0], size) })
         when "List", "Array", "Std.HashSet"
@@ -117,7 +126,7 @@ module RbLean
       def shrink(node)
         head = node.head
         case node.tree["const"]
-        when "Nat", "Int", "Fin", *FIXED.keys then [0, head / 2, head - (head <=> 0)].uniq.select { it.abs < head.abs }.map { node.with(head: it) }
+        when "Nat", "Int", "Fin", *FIXED.keys then smaller(head).map { node.with(head: it) }
         when "Float" then [0.0, head.truncate.to_f].uniq.select { it.abs < head.abs }.map { node.with(head: it) }
         when "Bool" then head ? [node.with(head: false)] : []
         when "String" then head.empty? ? [] : [node.with(head: "")]
@@ -135,6 +144,20 @@ module RbLean
       end
 
       private
+
+      # Not always one of them: a property may need a small value next to a large one.
+      def number(range)
+        return if @numbers.empty? || @random.rand(2).zero?
+
+        within = @numbers.select { range.cover?(it) }
+        within[@random.rand(within.size)] unless within.empty?
+      end
+
+      # Not only half and one less: from 10001, the smallest above 5100 would take more rounds than there are.
+      def smaller(head)
+        steps = Array.new(head.abs.bit_length) { head.abs >> (it + 1) }.reject(&:zero?)
+        [0, head.abs / 2, *steps.map { head.abs - it }].uniq.select { it < head.abs }.map { it * (head <=> 0) }
+      end
 
       # Not only small values: a fixed width breaks at its ends, where it wraps around.
       def fixed(range, n)
