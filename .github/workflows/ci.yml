@@ -78,3 +78,5 @@ jobs:
       - run: lean --version
       - name: Test
         run: bundle exec rake test
+      - name: Test the examples
+        run: bundle exec rake test:examples
