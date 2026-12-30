@@ -268,6 +268,24 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_rejects_numbers_too_large_for_their_type
+    RbLean.start do
+      large = RbLean.theorem(:t) { |x: UInt8| x >= 256 }
+      %i[prove prove! counterexample].each do |method|
+        error = assert_raises(RbLean::TermError) { large.public_send(method) }
+        assert_equal "256 does not fit in UInt8: Lean would take another number for it", error.message
+      end
+      {
+        "3 does not fit in Fin 3" => RbLean.theorem(:t) { |i: Fin[3]| i < 3 },
+        "-129 does not fit in Int8" => RbLean.theorem(:t) { |x: Int8| x >= -129 },
+        "300 does not fit in Byte" => RbLean.theorem(:t, "abbrev Byte := UInt8") { |n: Nat, x: Byte| n > 300 }.where { x < 300 } # rubocop:disable Lint/UnusedBlockArgument
+      }.each do |message, theorem|
+        assert_match(/\A#{message}:/, assert_raises(RbLean::TermError) { theorem.prove }.message)
+      end
+      assert_predicate RbLean.theorem(:t) { |x: Int8, i: Fin[3]| x >= -128 && i <= 2 }, :prove
+    end
+  end
+
   def test_counterexample
     RbLean.start do |lean|
       sub_add = RbLean.theorem(:sub_add) { |n: Nat, m: Nat| n - m + m == n }
@@ -305,6 +323,8 @@ class TheoremIntegrationTest < Minitest::Test
       assert_match(/argument p is a type/, assert_raises(RbLean::TermError) { em.counterexample }.message)
       double = RbLean.theorem(:t, 'def double (n : Nat) : Nat := n + "a"') { |n: Nat| double(n) == 2 * n }
       assert_equal 1, assert_raises(RbLean::SourceError) { double.counterexample }.errors.first.line
+      missing = RbLean.theorem(:t, "import Missing") { |x: UInt8| x >= 1 }
+      assert_equal 1, assert_raises(RbLean::SourceError) { missing.counterexample }.errors.first.line
       assert_equal "counterexample", assert_raises(RbLean::TimeoutError) { even.counterexample(timeout: 0.001) }.method_name
     end
   end

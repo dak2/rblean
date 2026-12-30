@@ -89,6 +89,9 @@ Operators and methods keep Lean's meaning, which can differ from Ruby's:
 | `n / 0`, `n % 0` | `ZeroDivisionError` | `0`, `n` |
 | `a % -2` for 7, `a / -2` for -7 | `-1`, `3` | `1`, `4` |
 | `x == x` for a `Float` that is NaN | `false` | `true` |
+| `x + 1` for a `UInt8` of 255 | `256` | `0` |
+
+A number too large for its type, such as `x < 256` for `x: UInt8`, raises `TermError`: Lean would take it for `0`.
 
 Method names are Lean's too: `length` for a list's `size`, `contains` for `include?`, `all` for `all?`, `filter` for `select`, `Item.mk(1)` for `Item.new(1)` and `Action.read` for a symbol such as `:read`.
 
