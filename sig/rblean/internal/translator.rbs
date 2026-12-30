@@ -5,10 +5,13 @@ module RbLean
       APP: Integer
       INFIX: Hash[Symbol, [String, Integer, Integer, Integer]]
       NAME: Regexp
+      PLAIN: Regexp
+      KEYWORDS: Array[String]
       LOCAL: Regexp
 
       attr_reader functions: Array[String]
 
+      def self.quote: (String name, ?keywords: Array[String]) -> String
       def initialize: (Proc block, ?names: Array[Symbol], ?bare_names: bool) -> void
       def statement: () -> [Hash[Symbol, String], String]
       def conditions: () -> Array[String]
@@ -23,6 +26,7 @@ module RbLean
       def find: (Proc block) -> untyped
       def blocks_at: (String source, untyped where, absolute: bool) -> Array[untyped]
       def loaded_from?: (String source, untyped iseq) -> bool
+      def quote: (String name) -> String
       def compiled: (untyped value) -> untyped
       def local_names: (untyped iseq) -> untyped
       def starts: (untyped node) -> Array[untyped]

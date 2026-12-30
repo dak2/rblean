@@ -248,6 +248,18 @@ class TheoremTest < Minitest::Test
     RubyVM.keep_script_lines = saved
   end
 
+  # rubocop:disable-next Naming/AsciiIdentifiers, Naming/VariableName
+  def test_quotes_the_names_that_lean_cannot_read
+    theorem = RbLean.theorem(:二倍の定理) { |年齢: Nat, from: P, α: Nat| 二倍(年齢) + from.年齢 == from.at + α }.where { 年齢 < 3 }
+    assert_equal "theorem «二倍の定理» («年齢» : Nat) («from» : P) (α : Nat) (h1 : «年齢» < 3) :\n    " \
+                 "«二倍» «年齢» + «from».«年齢» = «from».at + α := by\n  simp\n", theorem.by { simp }.to_lean
+    assert_equal "xs.map (fun «値» => «値» + 1) = xs", show(&proc { |xs: List[Nat]| xs.map { |値| 値 + 1 } == xs })
+    # Not the tactic `show`, only the theorem's variable
+    tactics = RbLean.theorem(:t) { |at: Nat| at + 1 == at }.by { show(at + 1 == at) }.tactics
+    assert_equal "show («at» + 1 = «at»)", tactics
+    assert_match(/\Atheorem _root_\.List\.«二倍»\.«a\.b» /, RbLean.theorem(:"List.二倍.«a.b»") { |n: Nat| n < 9 }.to_lean)
+  end
+
   def test_rejects_what_it_cannot_translate
     assert_rejected("cannot translate `c`") { |a: A| a == c }
     assert_rejected("cannot translate `a & b`") { |a: A, b: A| a & b }
