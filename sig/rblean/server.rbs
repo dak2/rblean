@@ -1,4 +1,8 @@
 module RbLean
+  module Internal
+    STANDARD_AXIOMS: Array[String]
+  end
+
   class Server
     SERVER_ARGS: Array[String]
     STRICT_ARGS: Array[String]

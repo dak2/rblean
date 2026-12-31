@@ -368,6 +368,8 @@ Options:
       --json            with goals, print JSON
 ```
 
+`rblean axioms` exits with 1 when it prints an axiom other than `propext`, `Classical.choice` and `Quot.sound`, such as `sorryAx`.
+
 ## Design
 
 See [docs/design.md](docs/design.md) for the principles and non-goals.

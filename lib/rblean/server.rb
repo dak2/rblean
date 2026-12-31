@@ -5,6 +5,11 @@ require "strscan"
 require "uri"
 
 module RbLean
+  module Internal
+    # The axioms of Lean itself, which most proofs use
+    STANDARD_AXIOMS = %w[propext Classical.choice Quot.sound].freeze
+  end
+
   class Server
     # Not Lean's default 200 ms report delay: it only avoids editor flicker.
     SERVER_ARGS = ["-Dserver.reportDelayMs=0"].freeze
