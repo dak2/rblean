@@ -16,6 +16,7 @@ module RbLean
       @version = 0
       @opened = false
       @lost = false
+      @builds = {}
       @text = nil
       @diag_lock = Mutex.new
       @diagnostics = {}
@@ -98,8 +99,9 @@ module RbLean
 
         @server.__send__(:ensure_open!)
         follow_server!
+        follow_builds!
         # Not resent when unchanged: goals after elaborate would otherwise make Lean elaborate the same text again.
-        sync!(utf8, deadline) unless @opened && utf8 == @text
+        sync!(utf8, deadline) unless @opened && !@lost && utf8 == @text
         @protocol.request("textDocument/waitForDiagnostics",
                           { "uri" => uri, "version" => @version }, timeout: deadline.remaining)
         yield text, deadline
@@ -183,6 +185,13 @@ module RbLean
       @protocol = current
       @opened = false
       @text = nil
+    end
+
+    # Not didChange after `lake build`: Lean keeps the modules it loaded as long as the imports read the same.
+    def follow_builds!
+      builds = @server.__send__(:builds)
+      @lost = true if @opened && builds != @builds
+      @builds = builds
     end
 
     def reopen!
