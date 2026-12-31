@@ -157,6 +157,9 @@ class TheoremTest < Minitest::Test
     assert_equal('(a.map (fun x => x + b)).take 3 = ["𝕜\\"", true]',
                  show { |a: A, b: A| a.map { |x| x + b }.take(limit) == ["𝕜\"", true] })
     assert_equal("f (a + 1) = (List.range b)[0]", show { |a: A, b: A| f(a + 1) == List.range(b)[0] })
+    assert_equal("Exists (fun (k : Int) => k + 2 = 1)", show { Exists { |k: Int| k + 2 == 1 } })
+    assert_equal("Exists (fun n (i : Fin n) => i = a)", show { |a: A| Exists { |n, i: Fin[n]| i == a } })
+    assert_rejected("i needs a Lean type") { |a: A| Exists { |i:| i == a } }
     assert_equal("a.all (fun it => it = (2).succ)", show { |a: A| a.all { it == 2.succ } })
   end
 

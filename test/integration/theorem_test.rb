@@ -242,6 +242,14 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_typed_block_parameters
+    RbLean.start do
+      assert_predicate RbLean.theorem(:t) { !Exists { |k| k + 2 == 1 } }, :prove
+      assert_predicate RbLean.theorem(:t) { Exists { |k: Int| k + 2 == 1 } }.by("exact ⟨-1, rfl⟩"), :prove
+      refute_predicate RbLean.theorem(:t) { !Exists { |k: Int| k + 2 == 1 } }, :prove
+    end
+  end
+
   def test_conditionals
     RbLean.start do
       clip = RbLean.theorem(:clip) { |n: Nat| (n > 10 ? 9 : n) <= 10 }

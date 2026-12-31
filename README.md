@@ -79,6 +79,7 @@ The blocks are not run: RbLean reads their source and writes the same expression
 | `nil` | `Option.none` |
 | `double(n)`, `List.range(n)` | `double n`, `List.range n` |
 | `xs.map { \|x\| x + 1 }.length` | `(xs.map (fun x => x + 1)).length` |
+| `Exists { \|k: Int\| k + 1 == 0 }` | `Exists (fun (k : Int) => k + 1 = 0)` |
 | `xs[i]` | `xs[i]`, which needs `i` in bounds |
 
 Operators and methods keep Lean's meaning, which can differ from Ruby's:
@@ -92,6 +93,8 @@ Operators and methods keep Lean's meaning, which can differ from Ruby's:
 | `x + 1` for a `UInt8` of 255 | `256` | `0` |
 
 A number too large for its type, such as `x < 256` for `x: UInt8`, raises `TermError`: Lean would take it for `0`.
+
+Lean works out the type of a block's variable. When only numbers could tell it, as in `Exists { |k| k + 1 == 0 }`, it takes `Nat`, so give the type: `|k: Int|`.
 
 Method names are Lean's too: `length` for a list's `size`, `contains` for `include?`, `all` for `all?`, `filter` for `select`, `Item.mk(1)` for `Item.new(1)` and `Action.read` for a symbol such as `:read`.
 
