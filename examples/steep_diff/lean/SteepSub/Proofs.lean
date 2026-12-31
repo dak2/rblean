@@ -2,7 +2,7 @@ import SteepSub.Basic
 
 namespace SteepSub
 
-variable (anc : String → String → Bool) (var : String → Nat → Variance) (bnd : Nat → Option String)
+variable (anc : String → String → Option (List Arg)) (var : String → Nat → Variance) (bnd : Nat → Option String)
 
 /-! ## Slot helpers -/
 
@@ -167,15 +167,45 @@ theorem isSub_proc_iff {req opt req' opt' : List Ty} {rest rest' : Option Ty}
 
 theorem isSub_name_iff {x y : String} {as bs : List Ty} :
     isSub anc var bnd (.name x as) (.name y bs) = true ↔
-      (bs = [] ∧ anc x y = true) ∨
+      (∃ ts, anc x y = some ts ∧ ts.length = bs.length ∧
+        (∀ i t q, ts[i]? = some t → bs[i]? = some q → (var y i).up = true →
+          isSub anc var bnd (t.inst as) q = true) ∧
+        (∀ i t q, ts[i]? = some t → bs[i]? = some q → (var y i).down = true →
+          isSub anc var bnd q (t.inst as) = true)) ∨
       (x = y ∧ as.length = bs.length ∧
         (∀ i p q, as[i]? = some p → bs[i]? = some q → (var x i).up = true → isSub anc var bnd p q = true) ∧
         (∀ i p q, as[i]? = some p → bs[i]? = some q → (var x i).down = true →
           isSub anc var bnd q p = true)) := by
   rw [isSub.eq_def]
   simp only [Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, List.mem_range,
-    Bool.false_eq_true, or_false, false_or, List.isEmpty_iff, beq_iff_eq]
-  apply or_congr Iff.rfl
+    Bool.false_eq_true, or_false, false_or, beq_iff_eq]
+  apply or_congr
+  · cases anc x y with
+    | none => simp
+    | some ts =>
+      simp only [Option.some.injEq, exists_eq_left', Bool.and_eq_true, List.all_eq_true,
+        List.mem_range, beq_iff_eq]
+      refine and_congr_right fun _ => ⟨fun h => ⟨fun i t q ht hq hv => ?_, fun i t q ht hq hv => ?_⟩,
+        fun ⟨hu, hd⟩ i _ => ?_⟩
+      all_goals first
+        | have := h i (List.getElem?_eq_some_iff.mp ht).1
+          split at this
+          · rename_i h1 h2; rw [ht] at h1; rw [hq] at h2; cases h1; cases h2; simp_all
+          · simp_all
+          · simp_all
+        | skip
+      split
+      · rename_i t q h1 h2
+        simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true']
+        constructor
+        · cases h : (var y i).up
+          · exact Or.inl rfl
+          · exact Or.inr (hu i t q h1 h2 h)
+        · cases h : (var y i).down
+          · exact Or.inl rfl
+          · exact Or.inr (hd i t q h1 h2 h)
+      · rfl
+      · rfl
   constructor
   · rintro ⟨⟨rfl, hl⟩, hall⟩
     refine ⟨rfl, hl, fun i p q hp hq hv => ?_, fun i p q hp hq hv => ?_⟩
@@ -203,6 +233,13 @@ theorem isSub_name_iff {x y : String} {as bs : List Ty} :
         · exact Or.inr (hd i p q h1 h2 h)
     · rfl
     · rfl
+
+/-- A type param is judged as its bound. -/
+theorem isSub_var_name {i : Nat} {c y : String} {bs : List Ty} (hb : bnd i = some c) :
+    isSub anc var bnd (.var i) (.name y bs) = isSub anc var bnd (.name c []) (.name y bs) := by
+  rw [isSub.eq_def, isSub.eq_def anc var bnd (.name c [])]
+  simp only [hb]
+  cases bs <;> simp
 
 theorem isSub_tuple_iff {as bs : List Ty} :
     isSub anc var bnd (.tuple as) (.tuple bs) = true ↔
@@ -294,28 +331,27 @@ theorem isSub_hash_iff {fs : List (String × Bool × Ty)} {y : String} {k v : Ty
     · rename_i h1; exact h l _ h1
     · rfl
 
-theorem isSub_var_of_name {i : Nat} {c : String} {t : Ty} (hb : bnd i = some c)
-    (h : Alg anc var bnd (.name c []) t) : isSub anc var bnd (.var i) t = true := by
-  generalize hA : Ty.name c [] = A at h
-  induction h with
-  | top => rw [isSub.eq_def]; simp
-  | name hxy => cases hA; rw [isSub.eq_def]; simp [hb, hxy]
-  | @app as bs x hl _ _ _ _ =>
-    cases hA
-    cases bs with
-    | nil => rw [isSub.eq_def]; simp [hb]
-    | cons => simp at hl
-  | unionR₁ _ ih => rw [isSub.eq_def]; simp [ih hA]
-  | unionR₂ _ ih => rw [isSub.eq_def]; simp [ih hA]
-  | interR _ _ ih1 ih2 => rw [isSub.eq_def]; simp [ih1 hA, ih2 hA]
-  | _ => cases hA
+theorem isSub_var_of_name {i : Nat} {c : String} (hb : bnd i = some c) :
+    ∀ t, isSub anc var bnd (.name c []) t = true → isSub anc var bnd (.var i) t = true
+  | .name y bs, h => by rwa [isSub_var_name anc var bnd hb]
+  | .union a b, h => by
+    rw [isSub.eq_def] at h ⊢
+    simp only [Bool.or_eq_true, Bool.false_eq_true, false_or, or_false] at h ⊢
+    exact h.imp (isSub_var_of_name hb a) (isSub_var_of_name hb b)
+  | .inter a b, h => by
+    rw [isSub.eq_def] at h ⊢
+    simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.false_eq_true, false_or, or_false] at h ⊢
+    exact h.imp (isSub_var_of_name hb a) (isSub_var_of_name hb b)
+  | .top, _ => by rw [isSub.eq_def]; simp
+  | .bot, h | .atom _, h | .var _, h | .tuple _, h | .record _, h | .proc .., h => by
+    rw [isSub.eq_def] at h; simp at h
 
 theorem Alg.isSub_eq_true {a b : Ty} (h : Alg anc var bnd a b) : isSub anc var bnd a b = true := by
   induction h with
   | proc hl hs _ hk hks _ hb1 hb2 _ _ ih ihk ihb ihr =>
     exact (isSub_proc_iff anc var bnd).mpr ⟨hl, hs, ih, hk, hks, ihk, hb1, hb2, ihb, ihr⟩
-  | name h => exact (isSub_name_iff anc var bnd).mpr (Or.inl ⟨rfl, h⟩)
-  | varUp hb h _ => exact isSub_var_of_name anc var bnd hb h
+  | name h hl _ _ ihu ihd => exact (isSub_name_iff anc var bnd).mpr (Or.inl ⟨_, h, hl, ihu, ihd⟩)
+  | varUp hb _ ih => exact isSub_var_of_name anc var bnd hb _ ih
   | app hl _ _ ihu ihd => exact (isSub_name_iff anc var bnd).mpr (Or.inr ⟨rfl, hl, ihu, ihd⟩)
   | tuple hl _ ih => exact (isSub_tuple_iff anc var bnd).mpr ⟨hl, ih⟩
   | array hv _ ih => exact (isSub_array_iff anc var bnd).mpr ⟨rfl, hv, ih⟩
@@ -359,13 +395,20 @@ theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
   · cases a <;> cases b <;> try simp only [Bool.false_eq_true] at h
     case var.var i j => simp at h; subst h; exact .var
     case var.name i y bs =>
-      split at h
-      · rename_i c hb
-        simp only [Bool.and_eq_true, Bool.or_eq_true, List.isEmpty_iff, beq_iff_eq] at h
-        obtain ⟨rfl, h | rfl⟩ := h
-        · exact .varUp hb (.name h)
-        · exact .varUp hb (.app rfl (fun _ _ _ h => by simp at h) (fun _ _ _ h => by simp at h))
-      · simp at h
+      cases hb : bnd i with
+      | none => simp [hb] at h
+      | some c =>
+        rw [isSub_var_name anc var bnd hb] at h0
+        simp at hn
+        refine .varUp hb ?_
+        rcases (isSub_name_iff anc var bnd).mp h0 with ⟨ts, hxy, hl, hu, hd⟩ | ⟨rfl, hl, _, _⟩
+        · refine .name hxy hl (fun i t q ht hq hv => ?_) (fun i t q ht hq hv => ?_)
+          all_goals
+            have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hq)
+            have : sizeOf (t.inst []) ≤ 2 := sizeOf_inst [] t
+          · exact IH _ _ (by omega) (hu i t q ht hq hv)
+          · exact IH _ _ (by omega) (hd i t q ht hq hv)
+        · exact .app hl (fun _ _ _ h => by simp at h) (fun _ _ _ h => by simp at h)
     case atom.atom x y => simp at h; subst h; exact .atom
     case atom.name x y bs =>
       simp only [Bool.and_eq_true, List.isEmpty_iff] at h
@@ -380,7 +423,7 @@ theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
       exact IH _ _ (by omega) (ht i a b ha hb)
     case tuple.name as y bs =>
       match bs, h, h0, hn with
-      | [], h, _, _ => exact .tupleUp h
+      | [], h, _, _ => exact .tupleUp (by simpa using h)
       | [b], _, h0, hn =>
         simp at hn
         obtain ⟨rfl, hv, ht⟩ := (isSub_array_iff anc var bnd).mp h0
@@ -399,7 +442,7 @@ theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
         exact IH _ _ (by simp; omega) (h2 k q hq hr hm)
     case record.name fs y bs =>
       match bs, h, h0, hn with
-      | [], h, _, _ => exact .recordUp h
+      | [], h, _, _ => exact .recordUp (by simpa using h)
       | [_], h, _, _ => simp at h
       | [k, v], _, h0, hn =>
         simp at hn
@@ -412,8 +455,13 @@ theorem Alg.of_isSub_aux : ∀ n a b, sizeOf a + sizeOf b < n →
       | _ :: _ :: _ :: _, h, _, _ => simp at h
     case name.name x as y bs =>
       simp at hn
-      rcases (isSub_name_iff anc var bnd).mp h0 with ⟨rfl, hxy⟩ | ⟨rfl, hl, hu, hd⟩
-      · exact .name hxy
+      rcases (isSub_name_iff anc var bnd).mp h0 with ⟨ts, hxy, hl, hu, hd⟩ | ⟨rfl, hl, hu, hd⟩
+      · refine .name hxy hl (fun i t q ht hq hv => ?_) (fun i t q ht hq hv => ?_)
+        all_goals
+          have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hq)
+          have := sizeOf_inst as t
+        · exact IH _ _ (by omega) (hu i t q ht hq hv)
+        · exact IH _ _ (by omega) (hd i t q ht hq hv)
       · refine .app hl (fun i p q hp hq hv => ?_) (fun i p q hp hq hv => ?_)
         all_goals
           have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hp)
@@ -441,46 +489,58 @@ theorem Alg.of_isSub {a b : Ty} (h : SteepSub.isSub anc var bnd a b = true) : Al
 
 /-! ## `Alg` is reflexive and transitive -/
 
-theorem Alg.refl (hr : ∀ x, anc x x = true) : ∀ t, Alg anc var bnd t t
+theorem Alg.refl : ∀ t, Alg anc var bnd t t
   | .top => .top
   | .bot => .bot
   | .var _ => .var
   | .atom _ => .atom
   | .tuple as => .tuple rfl (fun i p q hp hq => by
         have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hp)
-        rw [hp] at hq; cases hq; exact Alg.refl hr p)
+        rw [hp] at hq; cases hq; exact Alg.refl p)
   | .record fs => .record (fun _ h => h)
       (fun k p q hp hq => by
         have := sizeOf_field hp
-        rw [hp] at hq; cases hq; exact Alg.refl hr p.2)
+        rw [hp] at hq; cases hq; exact Alg.refl p.2)
       (fun k q hq h1 h2 => by simp [lacks, hq, h1] at h2)
   | .name x as => .app rfl
       (fun i p q hp hq _ => by
         have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hp)
-        rw [hp] at hq; cases hq; exact Alg.refl hr p)
+        rw [hp] at hq; cases hq; exact Alg.refl p)
       (fun i p q hp hq _ => by
         have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hp)
-        rw [hp] at hq; cases hq; exact Alg.refl hr p)
-  | .union a b => .unionL (.unionR₁ (Alg.refl hr a)) (.unionR₂ (Alg.refl hr b))
-  | .inter a b => .interR (.interL₁ (Alg.refl hr a)) (.interL₂ (Alg.refl hr b))
+        rw [hp] at hq; cases hq; exact Alg.refl p)
+  | .union a b => .unionL (.unionR₁ (Alg.refl a)) (.unionR₂ (Alg.refl b))
+  | .inter a b => .interR (.interL₁ (Alg.refl a)) (.interL₂ (Alg.refl b))
   | .proc req opt rest kreq kopt krest blk r => .proc (Nat.le_refl _) (fun _ h => h)
       (fun i u t hu ht => by
         have := sizeOf_slot hu
-        rw [hu] at ht; cases ht; exact Alg.refl hr u)
+        rw [hu] at ht; cases ht; exact Alg.refl u)
       (fun _ h => h) (fun _ h => h)
       (fun k u t hu ht => by
         have := sizeOf_kslot hu
-        rw [hu] at ht; cases ht; exact Alg.refl hr u)
+        rw [hu] at ht; cases ht; exact Alg.refl u)
       id id
       (fun u t hu ht => by
         have : sizeOf u.2 < sizeOf blk := by rw [hu]; cases u; simp; omega
-        rw [hu] at ht; cases ht; exact Alg.refl hr u.2)
-      (Alg.refl hr r)
+        rw [hu] at ht; cases ht; exact Alg.refl u.2)
+      (Alg.refl r)
 termination_by t => sizeOf t
 decreasing_by all_goals simp_wf; omega
 
+variable {anc var} in
+theorem Wf.isA_trans (wf : Wf anc var) {x y z : String} {us : List Arg}
+    (hx : x ∈ ["Array", "Hash", "NilClass", "Symbol"]) (hxy : isA anc x y = true) (hyz : anc y z = some us) :
+    us = [] ∧ isA anc x z = true := by
+  simp only [isA, Bool.or_eq_true, beq_iff_eq] at hxy ⊢
+  rcases hxy with rfl | hxy
+  · cases wf.leaf hx hyz; exact ⟨rfl, .inr hyz⟩
+  · obtain ⟨hxz, _⟩ := wf.comp hxy hyz
+    have := wf.leaf hx hxz
+    rw [this] at hxz
+    exact ⟨by simpa using this, .inr hxz⟩
+
 /-- Cut elimination, by induction on the size of the middle type. -/
-theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true) :
+theorem Alg.trans_aux (wf : Wf anc var) :
     ∀ n b, sizeOf b < n → ∀ {a c}, Alg anc var bnd a b → Alg anc var bnd b c → Alg anc var bnd a c := by
   intro n
   induction n with
@@ -535,19 +595,46 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
       | interL₂ h' =>
         cases hB; exact IH b₂ (by simp at hb; omega) hb' h'
       | _ => cases hB
-    | @name x y as hxy =>
-      generalize hB : Ty.name y [] = B at h2
+    | @name x y ts bs as hxy hl₁ hu₁ hd₁ _ _ =>
+      generalize hB : Ty.name y bs = B at h2
       induction h2 with
       | top => exact .top
       | unionR₁ _ ih' => exact .unionR₁ (ih' hB)
       | unionR₂ _ ih' => exact .unionR₂ (ih' hB)
       | interR _ _ ih1 ih2 => exact .interR (ih1 hB) (ih2 hB)
-      | name hyz => cases hB; exact .name (ht _ _ _ hxy hyz)
-      | @app _ cs _ hl =>
+      | @name _ z us cs _ hyz hl₂ hu₂ hd₂ =>
         cases hB
-        cases cs with
-        | nil => exact .name hxy
-        | cons => simp at hl
+        simp at hb
+        obtain ⟨hxz, hrange⟩ := wf.comp hxy hyz
+        refine .name hxz (by simp [hl₂]) (fun j t c ht hc hv => ?_) (fun j t c ht hc hv => ?_)
+        all_goals
+          rw [List.getElem?_map, Option.map_eq_some_iff] at ht
+          obtain ⟨u, hu, rfl⟩ := ht
+          cases u with
+          | const c' => first | exact hu₂ j _ c hu hc hv | exact hd₂ j _ c hu hc hv
+          | param i =>
+            have hi := hrange i (List.mem_of_getElem? hu)
+            have ht := List.getElem?_eq_getElem hi
+            have hm := List.getElem?_eq_getElem (hl₁ ▸ hi)
+            have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hm)
+            have hmono := wf.mono hyz hu
+            simp only [Arg.subst, ht, Option.getD_some]
+            first
+            | have h := hu₂ j _ c hu hc hv
+              simp only [Arg.inst, hm, Option.getD_some] at h
+              exact IH _ (by omega) (hu₁ i _ _ ht hm (hmono.1 hv)) h
+            | have h := hd₂ j _ c hu hc hv
+              simp only [Arg.inst, hm, Option.getD_some] at h
+              exact IH _ (by omega) h (hd₁ i _ _ ht hm (hmono.2 hv))
+      | app hl₂ hu₂ hd₂ =>
+        cases hB
+        simp at hb
+        refine .name hxy (hl₁.trans hl₂) (fun i t c ht hc hv => ?_) (fun i t c ht hc hv => ?_)
+        all_goals
+          have hm := List.getElem?_eq_getElem (hl₁ ▸ (List.getElem?_eq_some_iff.mp ht).1)
+          have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hm)
+        · exact IH _ (by omega) (hu₁ i t _ ht hm hv) (hu₂ i _ c hm hc hv)
+        · exact IH _ (by omega) (hd₂ i _ c hm hc hv) (hd₁ i t _ ht hm hv)
       | _ => cases hB
     | @atomUp y x hxy =>
       generalize hB : Ty.name y [] = B at h2
@@ -556,7 +643,12 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
       | unionR₁ _ ih' => exact .unionR₁ (ih' hB)
       | unionR₂ _ ih' => exact .unionR₂ (ih' hB)
       | interR _ _ ih1 ih2 => exact .interR (ih1 hB) (ih2 hB)
-      | name hyz => cases hB; exact .atomUp (ht _ _ _ hxy hyz)
+      | @name _ _ us cs _ hyz hl =>
+        cases hB
+        obtain ⟨rfl, h⟩ := wf.isA_trans (by cases x <;> simp [Atom.cls]) hxy hyz
+        cases cs with
+        | nil => exact .atomUp h
+        | cons => simp at hl
       | @app _ cs _ hl =>
         cases hB
         cases cs with
@@ -570,7 +662,14 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
       | unionR₁ _ ih' => exact .unionR₁ (ih' hB)
       | unionR₂ _ ih' => exact .unionR₂ (ih' hB)
       | interR _ _ ih1 ih2 => exact .interR (ih1 hB) (ih2 hB)
-      | name hyz => cases hB; exact .tupleUp (ht _ _ _ hxy hyz)
+      | @name _ _ us cs _ hyz hl =>
+        cases hB
+        obtain ⟨hxz, _⟩ := wf.comp hxy hyz
+        have := wf.leaf (by simp) hxz
+        rw [this] at hxz
+        cases cs with
+        | nil => exact .tupleUp hxz
+        | cons => simp_all
       | @app _ cs _ hl =>
         cases hB
         cases cs with
@@ -584,7 +683,14 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
       | unionR₁ _ ih' => exact .unionR₁ (ih' hB)
       | unionR₂ _ ih' => exact .unionR₂ (ih' hB)
       | interR _ _ ih1 ih2 => exact .interR (ih1 hB) (ih2 hB)
-      | name hyz => cases hB; exact .recordUp (ht _ _ _ hxy hyz)
+      | @name _ _ us cs _ hyz hl =>
+        cases hB
+        obtain ⟨hxz, _⟩ := wf.comp hxy hyz
+        have := wf.leaf (by simp) hxz
+        rw [this] at hxz
+        cases cs with
+        | nil => exact .recordUp hxz
+        | cons => simp_all
       | @app _ cs _ hl =>
         cases hB
         cases cs with
@@ -623,7 +729,12 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
       | unionR₁ _ ih' => exact .unionR₁ (ih' hB)
       | unionR₂ _ ih' => exact .unionR₂ (ih' hB)
       | interR _ _ ih1 ih2 => exact .interR (ih1 hB) (ih2 hB)
-      | name h => cases hB; exact .tupleUp h
+      | @name _ _ us cs _ h hl =>
+        cases hB
+        cases wf.leaf (by simp) h
+        cases cs with
+        | nil => exact .tupleUp h
+        | cons => simp at hl
       | @app _ cs _ hl hu _ =>
         cases hB
         simp at hb
@@ -671,7 +782,12 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
       | unionR₁ _ ih' => exact .unionR₁ (ih' hB)
       | unionR₂ _ ih' => exact .unionR₂ (ih' hB)
       | interR _ _ ih1 ih2 => exact .interR (ih1 hB) (ih2 hB)
-      | name h => cases hB; exact .recordUp h
+      | @name _ _ us cs _ h hl =>
+        cases hB
+        cases wf.leaf (by simp) h
+        cases cs with
+        | nil => exact .recordUp h
+        | cons => simp at hl
       | @app _ cs _ hl hu _ =>
         cases hB
         simp at hb
@@ -688,7 +804,30 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
       | unionR₁ _ ih' => exact .unionR₁ (ih' hB)
       | unionR₂ _ ih' => exact .unionR₂ (ih' hB)
       | interR _ _ ih1 ih2 => exact .interR (ih1 hB) (ih2 hB)
-      | name hyz => cases hB; exact .name hyz
+      | name hyz hl₂ hu₂ hd₂ =>
+        cases hB
+        simp at hb
+        refine .name hyz hl₂ (fun j t c ht hc hv => ?_) (fun j t c ht hc hv => ?_)
+        all_goals
+          cases t with
+          | const c' => first | exact hu₂ j _ c ht hc hv | exact hd₂ j _ c ht hc hv
+          | param i =>
+            have hmono := wf.mono hyz ht
+            rcases Nat.lt_or_ge i as.length with hi | hi
+            · have hp := List.getElem?_eq_getElem hi
+              have hm := List.getElem?_eq_getElem (hl₁ ▸ hi)
+              have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hm)
+              first
+              | have h := hu₂ j _ c ht hc hv
+                simp only [Arg.inst, hm, hp, Option.getD_some] at h ⊢
+                exact IH _ (by omega) (hu₁ i _ _ hp hm (hmono.1 hv)) h
+              | have h := hd₂ j _ c ht hc hv
+                simp only [Arg.inst, hm, hp, Option.getD_some] at h ⊢
+                exact IH _ (by omega) h (hd₁ i _ _ hp hm (hmono.2 hv))
+            · have h1 : (Arg.param i).inst as = .top := by simp [Arg.inst, List.getElem?_eq_none hi]
+              have h2 : (Arg.param i).inst bs = .top := by simp [Arg.inst, List.getElem?_eq_none (hl₁ ▸ hi)]
+              rw [h1, ← h2]
+              first | exact hu₂ j _ c ht hc hv | exact hd₂ j _ c ht hc hv
       | app hl₂ hu₂ hd₂ =>
         cases hB
         simp at hb
@@ -730,9 +869,9 @@ theorem Alg.trans_aux (ht : ∀ x y z, anc x y = true → anc y z = true → anc
           exact IH m.2 (by omega) (hbt₂ u m hu hm) (hbt₁ m t hm ht)
       | _ => cases hB
 
-theorem Alg.trans (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
+theorem Alg.trans (wf : Wf anc var)
     {a b c : Ty} (h1 : Alg anc var bnd a b) (h2 : Alg anc var bnd b c) : Alg anc var bnd a c :=
-  Alg.trans_aux anc var bnd ht _ b (Nat.lt_succ_self _) h1 h2
+  Alg.trans_aux anc var bnd wf _ b (Nat.lt_succ_self _) h1 h2
 
 /-! ## `Sub` and `Alg` agree -/
 
@@ -743,7 +882,7 @@ theorem Alg.toSub {a b : Ty} (h : Alg anc var bnd a b) : Sub anc var bnd a b := 
   | varUp hb _ ih => exact .varUp hb ih
   | top => exact .top
   | bot => exact .bot
-  | name h => exact .name h
+  | name h hl _ _ ihu ihd => exact .name h hl ihu ihd
   | atomUp h => exact .atomUp h
   | tuple hl _ ih => exact .tuple hl ih
   | array hv _ ih => exact .array hv ih
@@ -760,16 +899,15 @@ theorem Alg.toSub {a b : Ty} (h : Alg anc var bnd a b) : Sub anc var bnd a b := 
   | interR _ _ ih1 ih2 => exact .interR ih1 ih2
   | proc hl hs _ hk hks _ hb1 hb2 _ _ ih ihk ihb ihr => exact .proc hl hs ih hk hks ihk hb1 hb2 ihb ihr
 
-theorem Sub.toAlg (hr : ∀ x, anc x x = true)
-    (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
+theorem Sub.toAlg (wf : Wf anc var)
     {a b : Ty} (h : Sub anc var bnd a b) : Alg anc var bnd a b := by
   induction h with
-  | refl => exact Alg.refl anc var bnd hr _
-  | trans _ _ ih1 ih2 => exact Alg.trans anc var bnd ht ih1 ih2
+  | refl => exact Alg.refl anc var bnd _
+  | trans _ _ ih1 ih2 => exact Alg.trans anc var bnd wf ih1 ih2
   | varUp hb _ ih => exact .varUp hb ih
   | top => exact .top
   | bot => exact .bot
-  | name h => exact .name h
+  | name h hl _ _ ihu ihd => exact .name h hl ihu ihd
   | atomUp h => exact .atomUp h
   | tuple hl _ ih => exact .tuple hl ih
   | array hv _ ih => exact .array hv ih
@@ -789,22 +927,21 @@ theorem Sub.toAlg (hr : ∀ x, anc x x = true)
 /-! ## Main results -/
 
 section
-variable (hr : ∀ x, anc x x = true)
-  (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
-include hr ht
+variable (wf : Wf anc var)
+include wf
 
 /-- The checker is sound and complete for the declarative rules. -/
 theorem isSub_iff_Sub {a b : Ty} : isSub anc var bnd a b = true ↔ Sub anc var bnd a b :=
-  ⟨fun h => (Alg.of_isSub anc var bnd h).toSub, fun h => (h.toAlg anc var bnd hr ht).isSub_eq_true⟩
+  ⟨fun h => (Alg.of_isSub anc var bnd h).toSub, fun h => (h.toAlg anc var bnd wf).isSub_eq_true⟩
 
 end
 
-theorem isSub_trans (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
+theorem isSub_trans (wf : Wf anc var)
     {a b c : Ty} (h1 : isSub anc var bnd a b = true) (h2 : isSub anc var bnd b c = true) :
     isSub anc var bnd a c = true :=
-  (Alg.trans anc var bnd ht (Alg.of_isSub anc var bnd h1) (Alg.of_isSub anc var bnd h2)).isSub_eq_true
+  (Alg.trans anc var bnd wf (Alg.of_isSub anc var bnd h1) (Alg.of_isSub anc var bnd h2)).isSub_eq_true
 
-theorem isSub_refl (hr : ∀ x, anc x x = true) (t : Ty) : isSub anc var bnd t t = true :=
-  (Alg.refl anc var bnd hr t).isSub_eq_true
+theorem isSub_refl (t : Ty) : isSub anc var bnd t t = true :=
+  (Alg.refl anc var bnd t).isSub_eq_true
 
 end SteepSub
