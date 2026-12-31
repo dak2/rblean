@@ -3,19 +3,30 @@
 require "rblean"
 require_relative "steep_oracle"
 
-# Not generic subclasses: SteepSub does not substitute args into a superclass.
 GENERICS = { "Box" => %i[co], "Sink" => %i[contra], "Cell" => %i[inv], "Map" => %i[inv co],
+             "SubBox" => %i[co], "SubSink" => %i[contra], "Rev" => %i[co inv],
              "Array" => %i[co], "Hash" => %i[co co] }.freeze
 SIG = <<~RBS
   class Box[out T] end
   class Sink[in T] end
   class Cell[T] end
   class Map[K, out V] end
+  class SubBox[out T] < Box[T] end
+  class SubSink[in T] < Sink[T] end
+  class Rev[out V, K] < Map[K, V] end
+  class IntBox < SubBox[Integer] end
+  class NumCell < Cell[Numeric] end
+  class StrRev < Rev[Numeric, String] end
 RBS
-PARENTS = ([%w[Integer Numeric], %w[Numeric Object], %w[String Object], %w[Object BasicObject],
-            %w[NilClass Object], %w[Symbol Object]] +
-           GENERICS.keys.map { [it, "Object"] }).freeze
-NAMES = %w[Integer Numeric String Object BasicObject].freeze
+# Superclasses, each with its args: a param's index, or a class with no params.
+PARENTS = {
+  "Integer" => ["Numeric", []], "Numeric" => ["Object", []], "String" => ["Object", []], "Object" => ["BasicObject", []],
+  "NilClass" => ["Object", []], "Symbol" => ["Object", []],
+  "SubBox" => ["Box", [0]], "SubSink" => ["Sink", [0]], "Rev" => ["Map", [1, 0]],
+  "IntBox" => ["SubBox", %w[Integer]], "NumCell" => ["Cell", %w[Numeric]], "StrRev" => ["Rev", %w[Numeric String]],
+  **%w[Box Sink Cell Map Array Hash].to_h { [it, ["Object", []]] }
+}.freeze
+NAMES = %w[Integer Numeric String Object BasicObject IntBox NumCell StrRev].freeze
 KEYWORDS = %i[a b c].freeze
 VARS = %w[X Y].freeze
 
@@ -43,6 +54,19 @@ class Gen
           else [:union, type(1), mutate_data(sub)]
           end
     [sub, sup]
+  end
+
+  # A class instance, and an ancestor with args close to those it passes.
+  def class_pair
+    sub = @rng.rand(3).zero? ? [:name, %w[IntBox NumCell StrRev].sample(random: @rng)] : generic(2)
+    sup = sub
+    @rng.rand(3).times { sup = superclass(sup) if PARENTS.key?(sup[1]) }
+    [sub, @rng.rand(2).zero? ? sup : tweak(sup)]
+  end
+
+  def superclass((_, name, args))
+    parent, passed = PARENTS.fetch(name)
+    [:name, parent, *([passed.map { it.is_a?(Integer) ? args[it] : [:name, it] }] if passed.any?)]
   end
 
   # A method type `[bounds, body]`, with type params `[:var, i]` in `body`.
@@ -231,6 +255,12 @@ def lean_value(types, t)
   end
 end
 
+def lean_parents(arg)
+  PARENTS.map do |name, (parent, args)|
+    [name, [parent, args.map { it.is_a?(Integer) ? arg::Param.new(it) : arg::Const.new(it) }]]
+  end
+end
+
 def category(sub, sup)
   return "nested" if sub[0] != :proc || sup[0] != :proc
 
@@ -287,9 +317,10 @@ count = Integer(ARGV[1] || 2000)
 gen = Gen.new(Random.new(seed))
 pairs = Array.new(count) { gen.pair }
 data = Array.new(count) { gen.data_pair }
+classes = Array.new(count) { gen.class_pair }
 methods = Array.new(count) { gen.method_pair }
 oracle = SteepOracle.new(SIG)
-steep, steep_data = [pairs, data].map { |ps| ps.map { |a, b| oracle.sub?(rbs(a), rbs(b)) } }
+steep, steep_data, steep_classes = [pairs, data, classes].map { |ps| ps.map { |a, b| oracle.sub?(rbs(a), rbs(b)) } }
 # Not one environment per pair: building one takes about a second.
 interfaces = methods.each_with_index.flat_map do |(a, b), i|
   ["interface _S#{i} def m: #{method_type(a)} end", "interface _T#{i} def m: #{method_type(b)} end"]
@@ -297,26 +328,28 @@ end
 oracle = SteepOracle.new(([SIG] + interfaces).join("\n"))
 steep_methods = methods.each_index.map { |i| oracle.sub?("::_S#{i}", "::_T#{i}") }
 
-lean, lean_data, lean_methods = RbLean.start(project: File.join(__dir__, "lean"), timeout: 600) do |server|
+lean, lean_data, lean_classes, lean_methods = RbLean.start(project: File.join(__dir__, "lean"), timeout: 600) do |server|
   types = %w[Ty Atom].map { server.bind("SteepSub.#{it}", "import SteepSub") }
   method = server.bind("SteepSub.Method", "import SteepSub")
   judge = server.bind("SteepSub.judge", "import SteepSub")
   judge_methods = server.bind("SteepSub.judgeMethods", "import SteepSub")
   variance = server.bind("SteepSub.Variance", "import SteepSub")
-  classes = GENERICS.map { |name, vs| [name, vs.map { variance.const_get(it.capitalize).new }] }
+  variances = GENERICS.map { |name, vs| [name, vs.map { variance.const_get(it.capitalize).new }] }
+  parents = lean_parents(server.bind("SteepSub.Arg", "import SteepSub"))
   lean_method = ->((bounds, body)) { method.new(bounds, lean_value(types, body)) }
   # Not one call per pair: each call costs about 0.1 s.
-  [*[pairs, data].map do |ps|
+  [*[pairs, data, classes].map do |ps|
     ps.each_slice(500).flat_map do |slice|
-      judge.(PARENTS, classes, slice.map { |a, b| [lean_value(types, a), lean_value(types, b)] })
+      judge.(parents, variances, slice.map { |a, b| [lean_value(types, a), lean_value(types, b)] })
     end
   end,
    methods.each_slice(500).flat_map do |slice|
-     judge_methods.(PARENTS, classes, slice.map { |a, b| [lean_method.(a), lean_method.(b)] })
+     judge_methods.(parents, variances, slice.map { |a, b| [lean_method.(a), lean_method.(b)] })
    end]
 end
 
 puts "seed: #{seed}"
 report("procs", pairs, steep, lean, method(:rbs)) { |a, b, s| s ? category(a, b) : data_category(a, b, s) }
 report("tuples and records", data, steep_data, lean_data, method(:rbs), &method(:data_category))
+report("classes", classes, steep_classes, lean_classes, method(:rbs), &method(:data_category))
 report("methods", methods, steep_methods, lean_methods, method(:method_type), &method(:method_category))

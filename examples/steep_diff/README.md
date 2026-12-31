@@ -1,11 +1,11 @@
 # Steep differential test
 
-Compares Steep's subtyping with `SteepSub.isSub`, a checker proven in Lean, on random RBS proc types, tuples, records and generic method types.
+Compares Steep's subtyping with `SteepSub.isSub`, a checker proven in Lean, on random RBS proc types, tuples, records, class instances and generic method types.
 
-`lean/` (SteepSub) models top, bot, `nil`, class instances with type args, tuples, records with required and optional keys, union, intersection, and procs with required, optional, and rest params, positional and keyword, and an optional or required block. Type args follow each param's variance (`out`, `in`, or invariant), and proc params are contravariant, the return covariant. A tuple is also an `Array`, and a record a `Hash`. A missing key reads as `nil`, so a record that may lack a key fits one that requires it only if the key's type allows `nil`.
+`lean/` (SteepSub) models top, bot, `nil`, class instances with type args, tuples, records with required and optional keys, union, intersection, and procs with required, optional, and rest params, positional and keyword, and an optional or required block. Type args follow each param's variance (`out`, `in`, or invariant), also through superclasses (`class Rev[out V, K] < Map[K, V]`). A superclass arg is a param or a class without params. Proc params are contravariant, the return covariant. A tuple is also an `Array`, and a record a `Hash`. A missing key reads as `nil`, so a record that may lack a key fits one that requires it only if the key's type allows `nil`.
 
 - `Sub`: declarative rules, including `refl` and `trans`.
-- `isSub`: trans-free checker. `isSub_iff_Sub`, `isSub_refl`, `isSub_trans` are proven without `sorry`.
+- `isSub`: trans-free checker. `isSub_iff_Sub`, `isSub_refl`, `isSub_trans` are proven without `sorry`, for class tables that satisfy `Wf`, which RBS's variance check and single inheritance give.
 - `isSubMethod`: compares method types with bounded type params (`[X < Integer] (X) -> X`) as F-sub does: bounds are contravariant, and the bodies are compared under the super method's bounds. `isSubMethod_iff_SubMethod`, `isSubMethod_refl`, `isSubMethod_trans` are proven without `sorry`.
 - `judge`, `judgeMethods`: run `isSub`, `isSubMethod` on many pairs in one call.
 
@@ -27,7 +27,7 @@ With Steep 2.2.1, these proc pairs are accepted by Steep and rejected by SteepSu
 C and D come from [`match_params`](https://github.com/soutaro/steep/blob/v2.2.1/lib/steep/subtyping/check.rb#L1149-L1151), which compares `**rest` only when both procs have one.
 E comes from [`expand_block_given`](https://github.com/soutaro/steep/blob/v2.2.1/lib/steep/subtyping/check.rb#L969-L970), which accepts an optional sub block without comparing the block types.
 
-Steep agrees on type args: `Box[out T]`, `Sink[in T]`, `Cell[T]` and `Map[K, out V]` cause no mismatch.
+Steep agrees on type args: `Box[out T]`, `Sink[in T]`, `Cell[T]`, `Map[K, out V]` and their subclasses cause no mismatch of their own.
 
 Tuples, and tuples and records as `Array` and `Hash`, cause no mismatch of their own. Records and `nil` cause these:
 

@@ -2,7 +2,7 @@ import SteepSub.Proofs
 
 namespace SteepSub
 
-variable (anc : String → String → Bool) (var : String → Nat → Variance)
+variable (anc : String → String → Option (List Arg)) (var : String → Nat → Variance)
 
 /-- A method type `[X₀ < b₀, ...] body`: `.var i` in `body`, a proc, is `Xᵢ`. A `none` bound is no bound. -/
 structure Method where
@@ -16,7 +16,7 @@ def bndOf (bs : List (Option String)) (i : Nat) : Option String :=
 
 /-- Each param that `bs` bounds, `bs'` bounds by a subclass. -/
 def BoundsSub (bs bs' : List (Option String)) : Prop :=
-  ∀ i c, bndOf bs i = some c → ∃ c', bndOf bs' i = some c' ∧ anc c' c = true
+  ∀ i c, bndOf bs i = some c → ∃ c', bndOf bs' i = some c' ∧ isA anc c' c = true
 
 /-- A method may replace another with the same number of type params, or with none,
 when each of its bounds is wider and its body is a subtype under the other's bounds:
@@ -32,7 +32,7 @@ def isSubMethod (m m' : Method) : Bool :=
     match bndOf m.bounds i, bndOf m'.bounds i with
     | none, _ => true
     | some _, none => false
-    | some c, some c' => anc c' c) &&
+    | some c, some c' => isA anc c' c) &&
   isSub anc var (bndOf m'.bounds) m.body m'.body
 
 theorem bndOf_ge {bs : List (Option String)} {i : Nat} (h : bs.length ≤ i) : bndOf bs i = none := by
@@ -43,7 +43,7 @@ theorem bounds_iff {bs bs' : List (Option String)} :
       match bndOf bs i, bndOf bs' i with
       | none, _ => true
       | some _, none => false
-      | some c, some c' => anc c' c) = true) ↔ BoundsSub anc bs bs' := by
+      | some c, some c' => isA anc c' c) = true) ↔ BoundsSub anc bs bs' := by
   simp only [List.all_eq_true, List.mem_range]
   constructor
   · intro h i c hc
@@ -63,20 +63,33 @@ theorem bounds_iff {bs bs' : List (Option String)} :
     · rename_i c h1 h2; obtain ⟨c', h3, _⟩ := h i c h1; simp_all
     · rename_i c c' h1 h2; obtain ⟨c'', h3, h4⟩ := h i c h1; rw [h2] at h3; cases h3; exact h4
 
+theorem isA_trans (wf : Wf anc var) {x y z : String} (h₁ : isA anc x y = true) (h₂ : isA anc y z = true) :
+    isA anc x z = true := by
+  simp only [isA, Bool.or_eq_true, beq_iff_eq] at *
+  rcases h₁ with rfl | h₁
+  · exact h₂
+  · rcases h₂ with rfl | h₂
+    · exact .inr h₁
+    · exact .inr (wf.comp h₁ h₂).1
+
 /-- Narrowing: a subtyping still holds when each bound becomes a subclass. -/
-theorem Alg.narrow (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
+theorem Alg.narrow (wf : Wf anc var)
     {bnd bnd' : Nat → Option String}
-    (hn : ∀ i c, bnd i = some c → ∃ c', bnd' i = some c' ∧ anc c' c = true)
+    (hn : ∀ i c, bnd i = some c → ∃ c', bnd' i = some c' ∧ isA anc c' c = true)
     {a b : Ty} (h : Alg anc var bnd a b) : Alg anc var bnd' a b := by
   induction h with
   | var => exact .var
   | atom => exact .atom
   | varUp hb _ ih =>
     obtain ⟨c', hb', hc⟩ := hn _ _ hb
-    exact .varUp hb' (Alg.trans anc var bnd' ht (.name hc) ih)
+    refine .varUp hb' ?_
+    simp only [isA, Bool.or_eq_true, beq_iff_eq] at hc
+    rcases hc with rfl | hc
+    · exact ih
+    · exact Alg.trans anc var bnd' wf (.name hc rfl (fun _ _ _ h => by simp at h) (fun _ _ _ h => by simp at h)) ih
   | top => exact .top
   | bot => exact .bot
-  | name h => exact .name h
+  | name h hl _ _ ihu ihd => exact .name h hl ihu ihd
   | atomUp h => exact .atomUp h
   | tuple hl _ ih => exact .tuple hl ih
   | array hv _ ih => exact .array hv ih
@@ -94,18 +107,17 @@ theorem Alg.narrow (ht : ∀ x y z, anc x y = true → anc y z = true → anc x 
   | proc hl hs _ hk hks _ hb1 hb2 _ _ ih ihk ihb ihr => exact .proc hl hs ih hk hks ihk hb1 hb2 ihb ihr
 
 section
-variable (hr : ∀ x, anc x x = true)
-  (ht : ∀ x y z, anc x y = true → anc y z = true → anc x z = true)
-include hr ht
+variable (wf : Wf anc var)
+include wf
 
 theorem isSubMethod_iff_SubMethod {m m' : Method} : isSubMethod anc var m m' = true ↔ SubMethod anc var m m' := by
   simp only [isSubMethod, SubMethod, Bool.and_eq_true, Bool.or_eq_true, List.isEmpty_iff, beq_iff_eq,
-    bounds_iff, isSub_iff_Sub anc var _ hr ht, and_assoc]
+    bounds_iff, isSub_iff_Sub anc var _ wf, and_assoc]
 
 theorem isSubMethod_trans {m₁ m₂ m₃ : Method}
     (h₁ : isSubMethod anc var m₁ m₂ = true) (h₂ : isSubMethod anc var m₂ m₃ = true) :
     isSubMethod anc var m₁ m₃ = true := by
-  rw [isSubMethod_iff_SubMethod anc var hr ht] at *
+  rw [isSubMethod_iff_SubMethod anc var wf] at *
   obtain ⟨hl₁, hb₁, hs₁⟩ := h₁
   obtain ⟨hl₂, hb₂, hs₂⟩ := h₂
   refine ⟨?_, fun i c hc => ?_, ?_⟩
@@ -116,17 +128,17 @@ theorem isSubMethod_trans {m₁ m₂ m₃ : Method}
       · exact .inr (h.trans h')
   · obtain ⟨c₂, h₂, hc₂⟩ := hb₁ i c hc
     obtain ⟨c₃, h₃, hc₃⟩ := hb₂ i c₂ h₂
-    exact ⟨c₃, h₃, ht _ _ _ hc₃ hc₂⟩
-  · have a₁ := Alg.narrow anc var ht hb₂ (hs₁.toAlg anc var _ hr ht)
-    exact (Alg.trans anc var _ ht a₁ (hs₂.toAlg anc var _ hr ht)).toSub
+    exact ⟨c₃, h₃, isA_trans anc var wf hc₃ hc₂⟩
+  · have a₁ := Alg.narrow anc var wf hb₂ (hs₁.toAlg anc var _ wf)
+    exact (Alg.trans anc var _ wf a₁ (hs₂.toAlg anc var _ wf)).toSub
 
 end
 
-theorem isSubMethod_refl (hr : ∀ x, anc x x = true) (m : Method) : isSubMethod anc var m m = true := by
+theorem isSubMethod_refl (m : Method) : isSubMethod anc var m m = true := by
   simp only [isSubMethod, Bool.and_eq_true, Bool.or_eq_true, beq_self_eq_true, or_true, true_and,
-    isSub_refl anc var _ hr, and_true]
+    isSub_refl anc var _, and_true]
   rw [bounds_iff]
   intro i c hc
-  exact ⟨c, hc, hr c⟩
+  exact ⟨c, hc, by simp [isA]⟩
 
 end SteepSub

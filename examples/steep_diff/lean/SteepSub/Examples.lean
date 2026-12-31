@@ -1,14 +1,18 @@
-import SteepSub.Method
+import SteepSub.Judge
 
 namespace SteepSub.Examples
 
-/-- Integer < Numeric < Object, String < Object. -/
-def anc (x y : String) : Bool :=
-  x == y || y == "Object" || (x == "Integer" && y == "Numeric")
+/-- Integer < Numeric < Object, String < Object, and `IntBox < Box[Integer]`, `SubBox[T] < Box[T]`,
+`Swap[A, B] < Pair[B, A]`, `IntSwap < Swap[Integer, String]`. -/
+def anc : String → String → Option (List Arg) :=
+  ancOf ([("IntBox", "Box", [.const "Integer"]), ("SubBox", "Box", [.param 0]),
+    ("Swap", "Pair", [.param 1, .param 0]), ("IntSwap", "Swap", [.const "Integer", .const "String"]),
+    ("Integer", "Numeric", [])] ++
+    ["Numeric", "String", "Box", "Pair", "Cell", "Sink", "Array", "Hash", "NilClass", "Symbol"].map (·, "Object", []))
 
-/-- `Box[out T]`, `Sink[in T]`, and `Cell[T]`. -/
+/-- `Box[out T]`, `Pair[out A, out B]`, `Sink[in T]`, and `Cell[T]`. -/
 def var : String → Nat → Variance
-  | "Box", _ | "Array", _ | "Hash", _ => .co
+  | "Box", _ | "SubBox", _ | "Pair", _ | "Swap", _ | "Array", _ | "Hash", _ => .co
   | "Sink", _ => .contra
   | _, _ => .inv
 
@@ -74,6 +78,14 @@ def takes (param : Ty) : Ty := pos [param] [] none void
 #guard isSub anc var nobnd (.name "Cell" [.union int str]) (.name "Cell" [.union str int])
 #guard isSub anc var nobnd (.name "Cell" [int]) obj
 #guard !isSub anc var nobnd obj (.name "Cell" [int])
+
+-- Superclass args.
+#guard isSub anc var nobnd (.name "IntBox" []) (.name "Box" [num])
+#guard !isSub anc var nobnd (.name "IntBox" []) (.name "Box" [str])
+#guard isSub anc var nobnd (.name "SubBox" [int]) (.name "Box" [num])
+#guard !isSub anc var nobnd (.name "Box" [int]) (.name "SubBox" [int])
+#guard isSub anc var nobnd (.name "IntSwap" []) (.name "Pair" [str, num])
+#guard !isSub anc var nobnd (.name "IntSwap" []) (.name "Pair" [num, str])
 
 -- Tuples. Each is also an `Array`.
 #guard isSub anc var nobnd (.tuple [int, str]) (.tuple [num, str])
