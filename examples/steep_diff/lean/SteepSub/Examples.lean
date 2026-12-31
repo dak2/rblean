@@ -8,7 +8,7 @@ def anc (x y : String) : Bool :=
 
 /-- `Box[out T]`, `Sink[in T]`, and `Cell[T]`. -/
 def var : String → Nat → Variance
-  | "Box", _ => .co
+  | "Box", _ | "Array", _ | "Hash", _ => .co
   | "Sink", _ => .contra
   | _, _ => .inv
 
@@ -74,6 +74,26 @@ def takes (param : Ty) : Ty := pos [param] [] none void
 #guard isSub anc var nobnd (.name "Cell" [.union int str]) (.name "Cell" [.union str int])
 #guard isSub anc var nobnd (.name "Cell" [int]) obj
 #guard !isSub anc var nobnd obj (.name "Cell" [int])
+
+-- Tuples. Each is also an `Array`.
+#guard isSub anc var nobnd (.tuple [int, str]) (.tuple [num, str])
+#guard !isSub anc var nobnd (.tuple [int, str]) (.tuple [int])
+#guard isSub anc var nobnd (.tuple [int, str]) (.name "Array" [.union int str])
+#guard !isSub anc var nobnd (.tuple [int, str]) (.name "Array" [int])
+#guard !isSub anc var nobnd (.name "Array" [int]) (.tuple [int])
+
+-- Records. Steep 2.2.1 accepts `{ ?a: Integer }` <: `{ a: Integer }`.
+#guard isSub anc var nobnd (.record [("a", true, int)]) (.record [("a", false, num)])
+#guard !isSub anc var nobnd (.record [("a", false, int)]) (.record [("a", true, int)])
+#guard isSub anc var nobnd (.record [("a", false, int)]) (.record [("a", true, .union int (.atom .nil))])
+#guard isSub anc var nobnd (.record []) (.record [("a", false, int)])
+#guard !isSub anc var nobnd (.record [("a", true, int)]) (.record [])
+#guard isSub anc var nobnd (.record [("a", true, int)]) (.name "Hash" [.name "Symbol" [], num])
+#guard !isSub anc var nobnd (.record [("a", true, int)]) (.name "Hash" [str, int])
+
+-- `nil`. Steep 2.2.1 rejects `nil <: Object`.
+#guard isSub anc var nobnd (.atom .nil) obj
+#guard !isSub anc var nobnd (.atom .nil) int
 
 -- Method type params. Bounds are contravariant: Steep 2.1.0 compares them the other way.
 def X : Ty := .var 0

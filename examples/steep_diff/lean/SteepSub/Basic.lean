@@ -15,13 +15,28 @@ def Variance.down : Variance → Bool
   | .co => false
   | _ => true
 
-/-- Types: top, bot, class instances, union, intersection, and procs. -/
+/-- Types with one class above them: `nil`, and a record's key, a literal symbol such as `:a`. -/
+inductive Atom where
+  | nil | key
+  deriving Repr, Inhabited, DecidableEq
+
+/-- The class of an atom's values. -/
+def Atom.cls : Atom → String
+  | .nil => "NilClass"
+  | .key => "Symbol"
+
+/-- Types: top, bot, atoms, class instances, tuples, records, union, intersection, and procs. -/
 inductive Ty where
   | top | bot
+  | atom  : Atom → Ty
   /-- `name x args` is `x[args...]`. -/
   | name  : String → List Ty → Ty
   /-- `var i` is the method's `i`-th type param. -/
   | var   : Nat → Ty
+  /-- `tuple ts` is `[ts...]`. -/
+  | tuple : List Ty → Ty
+  /-- `record fs` is `{ k: t, ?k: t, ... }`, with each field as `(key, required, type)`. -/
+  | record : List (String × Bool × Ty) → Ty
   | union : Ty → Ty → Ty
   | inter : Ty → Ty → Ty
   /-- `proc req opt rest kreq kopt krest blk ret` is
@@ -43,6 +58,14 @@ def kslot (ks : List (String × Ty)) (krest : Option Ty) (k : String) : Option T
   | some p => some p.2
   | none => krest
 
+/-- Whether key `k` is required, and its type, or `none` if the record has no such key. -/
+def field (fs : List (String × Bool × Ty)) (k : String) : Option (Bool × Ty) :=
+  (fs.find? (·.1 == k)).map (·.2)
+
+/-- Whether a record may lack key `k`: reading it then gives `nil`. -/
+def lacks (fs : List (String × Bool × Ty)) (k : String) : Bool :=
+  !(field fs k).any (·.1)
+
 -- `anc x y`: class `x` is `y` or a descendant of `y`. `var x i`: the variance of `x`'s `i`-th param.
 -- Not substituted into superclass args: only classes with no params have generic ancestors here.
 -- `bnd i`: the upper bound of type param `i`, a class with no params.
@@ -53,6 +76,9 @@ variable (anc : String → String → Bool) (var : String → Nat → Variance) 
 /-- Declarative subtyping. A class instance is a subtype of an ancestor with no args,
 or of the same class with args related by each param's variance.
 A type param is a subtype of what its bound is a subtype of.
+A tuple is also an `Array` of any type above its elements, and a record a `Hash` from symbols.
+A record has no keys but its own, so the super record needs each of them. A key that the super
+record requires and the sub record may lack reads as `nil`, so its type must allow `nil`.
 Proc params are contravariant, the return is covariant.
 A proc may replace another when it accepts every call the other accepts
 (`req.length ≤ req'.length`, each slot the other can fill exists, and each keyword or block
@@ -68,6 +94,21 @@ inductive Sub : Ty → Ty → Prop where
               (∀ i a b, as[i]? = some a → bs[i]? = some b → (var x i).up → Sub a b) →
               (∀ i a b, as[i]? = some a → bs[i]? = some b → (var x i).down → Sub b a) →
               Sub (.name x as) (.name x bs)
+  | atomUp  : anc x.cls y = true → Sub (.atom x) (.name y [])
+  | tuple   : as.length = bs.length →
+              (∀ (i : Nat) a b, as[i]? = some a → bs[i]? = some b → Sub a b) →
+              Sub (.tuple as) (.tuple bs)
+  | array   : (var "Array" 0).up → (∀ (i : Nat) a, as[i]? = some a → Sub a b) →
+              Sub (.tuple as) (.name "Array" [b])
+  | tupleUp : anc "Array" y = true → Sub (.tuple as) (.name y [])
+  | record  : (∀ k, (field fs k).isSome → (field gs k).isSome) →
+              (∀ k p q, field fs k = some p → field gs k = some q → Sub p.2 q.2) →
+              (∀ k q, field gs k = some q → q.1 = true → lacks fs k = true → Sub (.atom .nil) q.2) →
+              Sub (.record fs) (.record gs)
+  | hash    : (var "Hash" 0).up → (var "Hash" 1).up → (fs ≠ [] → Sub (.atom .key) k) →
+              (∀ l p, field fs l = some p → Sub p.2 v) →
+              Sub (.record fs) (.name "Hash" [k, v])
+  | recordUp : anc "Hash" y = true → Sub (.record fs) (.name y [])
   | unionL  : Sub a₁ b → Sub a₂ b → Sub (.union a₁ a₂) b
   | unionR₁ : Sub a b₁ → Sub a (.union b₁ b₂)
   | unionR₂ : Sub a b₂ → Sub a (.union b₁ b₂)
@@ -88,9 +129,11 @@ inductive Sub : Ty → Ty → Prop where
               Sub r r' →
               Sub (.proc req opt rest kreq kopt krest blk r) (.proc req' opt' rest' kreq' kopt' krest' blk' r')
 
-/-- Syntax-directed subtyping: `Sub` without `refl` and `trans`, but with `refl` on type params. -/
+/-- Syntax-directed subtyping: `Sub` without `refl` and `trans`, but with `refl` on type params
+and atoms. -/
 inductive Alg : Ty → Ty → Prop where
   | var     : Alg (.var i) (.var i)
+  | atom    : Alg (.atom x) (.atom x)
   | top     : Alg a .top
   | varUp   : bnd i = some c → Alg (.name c []) t → Alg (.var i) t
   | bot     : Alg .bot b
@@ -99,6 +142,21 @@ inductive Alg : Ty → Ty → Prop where
               (∀ i a b, as[i]? = some a → bs[i]? = some b → (var x i).up → Alg a b) →
               (∀ i a b, as[i]? = some a → bs[i]? = some b → (var x i).down → Alg b a) →
               Alg (.name x as) (.name x bs)
+  | atomUp  : anc x.cls y = true → Alg (.atom x) (.name y [])
+  | tuple   : as.length = bs.length →
+              (∀ (i : Nat) a b, as[i]? = some a → bs[i]? = some b → Alg a b) →
+              Alg (.tuple as) (.tuple bs)
+  | array   : (var "Array" 0).up → (∀ (i : Nat) a, as[i]? = some a → Alg a b) →
+              Alg (.tuple as) (.name "Array" [b])
+  | tupleUp : anc "Array" y = true → Alg (.tuple as) (.name y [])
+  | record  : (∀ k, (field fs k).isSome → (field gs k).isSome) →
+              (∀ k p q, field fs k = some p → field gs k = some q → Alg p.2 q.2) →
+              (∀ k q, field gs k = some q → q.1 = true → lacks fs k = true → Alg (.atom .nil) q.2) →
+              Alg (.record fs) (.record gs)
+  | hash    : (var "Hash" 0).up → (var "Hash" 1).up → (fs ≠ [] → Alg (.atom .key) k) →
+              (∀ l p, field fs l = some p → Alg p.2 v) →
+              Alg (.record fs) (.name "Hash" [k, v])
+  | recordUp : anc "Hash" y = true → Alg (.record fs) (.name y [])
   | unionL  : Alg a₁ b → Alg a₂ b → Alg (.union a₁ a₂) b
   | unionR₁ : Alg a b₁ → Alg a (.union b₁ b₂)
   | unionR₂ : Alg a b₂ → Alg a (.union b₁ b₂)
@@ -146,6 +204,15 @@ theorem sizeOf_slot {req opt : List Ty} {rest : Option Ty} {i : Nat} {t : Ty}
     · have := List.sizeOf_lt_of_mem hm; omega
   · subst h; simp; omega
 
+theorem sizeOf_field {fs : List (String × Bool × Ty)} {k : String} {p : Bool × Ty}
+    (h : field fs k = some p) : sizeOf p.2 < sizeOf fs := by
+  unfold field at h
+  obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp h
+  have := List.sizeOf_lt_of_mem (List.mem_of_find?_eq_some hf)
+  obtain ⟨_, _, _⟩ := f
+  simp at this ⊢
+  omega
+
 /-- The checker. Like Steep, it has no transitivity step.
 Slots past both param lists all equal the rest slot, so the last index checks them all.
 Likewise, keywords named in neither list all take the `**` rests, checked once. -/
@@ -167,6 +234,50 @@ def isSub (a b : Ty) : Bool :=
      match bnd i with
      | some c => bs.isEmpty && (anc c y || c == y)
      | none => false
+   | .atom x, .atom y => x == y
+   | .atom x, .name y bs => bs.isEmpty && anc x.cls y
+   | .tuple as, .tuple bs =>
+     as.length == bs.length &&
+     (List.range as.length).all (fun i =>
+       match ha : as[i]?, hb : bs[i]? with
+       | some p, some q =>
+         have := List.sizeOf_lt_of_mem (List.mem_of_getElem? ha)
+         have := List.sizeOf_lt_of_mem (List.mem_of_getElem? hb)
+         isSub p q
+       | some _, none => true
+       | none, _ => true)
+   | .tuple as, .name y [] => anc "Array" y
+   | .tuple as, .name y [b] =>
+     y == "Array" && (var "Array" 0).up &&
+     (List.range as.length).all (fun i =>
+       match ha : as[i]? with
+       | some p =>
+         have := List.sizeOf_lt_of_mem (List.mem_of_getElem? ha)
+         isSub p b
+       | none => true)
+   | .record fs, .record gs =>
+     (fs.map (·.1)).all (fun k => (field gs k).isSome) &&
+     (gs.map (·.1)).all (fun k =>
+       match hq : field gs k with
+       | some q =>
+         have := sizeOf_field hq
+         (match hp : field fs k with
+          | some p =>
+            have := sizeOf_field hp
+            isSub p.2 q.2
+          | none => true) &&
+         (!(q.1 && lacks fs k) || isSub (.atom .nil) q.2)
+       | none => true)
+   | .record fs, .name y [] => anc "Hash" y
+   | .record fs, .name y [k, v] =>
+     y == "Hash" && (var "Hash" 0).up && (var "Hash" 1).up &&
+     (fs.isEmpty || isSub (.atom .key) k) &&
+     (fs.map (·.1)).all (fun l =>
+       match hp : field fs l with
+       | some p =>
+         have := sizeOf_field hp
+         isSub p.2 v
+       | none => true)
    | .name x as, .name y bs =>
      (bs.isEmpty && anc x y) ||
      (x == y && as.length == bs.length &&
