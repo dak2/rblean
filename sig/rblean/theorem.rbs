@@ -32,6 +32,7 @@ module RbLean
     def theorem_text: (Array[Theorem] theorems) -> String
     def check_statement: (Array[Theorem] theorems, Numeric? timeout) -> void
     def reject_wrapped_numbers: (Theorem theorem, Numeric? timeout) -> void
+    def reject_impossible_conditions: (Theorem theorem, Numeric? timeout) -> void
     def theorem_axioms: (String name, String text, Numeric? timeout) -> Array[String]
     def theorem_counterexample: (Theorem theorem, count: Integer, random: Random, timeout: Numeric?) -> Hash[Symbol, untyped]?
   end
@@ -59,6 +60,7 @@ module RbLean
     private
 
     def attempt: ((Theorem | Array[Theorem])? lemma, Numeric? timeout, explain: bool) -> true
+    def impossible: () -> Theorem
     def declaration: (Array[Theorem] lemmas) -> String
     def lean_name: () -> String
     def root_name: () -> String

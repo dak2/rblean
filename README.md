@@ -64,7 +64,7 @@ puts sub_add.to_lean
 
 The last lines are the proof: Lean tries each tactic until one works.
 
-`where` adds a condition on the theorem's variables, and can be repeated.
+`where` adds a condition on the theorem's variables, and can be repeated. When Lean finds that no values satisfy the conditions, such as `n > 10 && n < 5`, `prove` raises `TermError`: anything would follow from them. To prove that on purpose, give the theorem `false` as its conclusion.
 
 The blocks are not run: RbLean reads their source and writes the same expression in Lean, so `Nat` is Lean's type, and the blocks must come from a file or irb.
 

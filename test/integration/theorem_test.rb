@@ -217,6 +217,31 @@ class TheoremIntegrationTest < Minitest::Test
     end
   end
 
+  def test_prove_raises_for_conditions_that_never_hold
+    RbLean.start do
+      source = "def succ (n : Nat) : Nat := n + 1"
+      [RbLean.theorem(:t) { |n: Nat| n == 7 }.where { n > 10 && n < 5 },
+       RbLean.theorem(:t) { |a: Nat, b: Nat| a == b }.where { a < b && b < a },
+       RbLean.theorem(:t, source) { |n: Nat| n == 7 }.where { succ(n) < 1 }].each do |theorem|
+        e = assert_raises(RbLean::TermError) { theorem.prove }
+        assert_match(/\Ano values satisfy the conditions of t: /, e.message)
+        assert_raises(RbLean::TermError) { theorem.prove! }
+      end
+      # `false` is how a theorem says so on purpose
+      assert_predicate RbLean.theorem(:t) { |_n: Nat| false }.where { _n > 10 && _n < 5 }, :prove
+      refute_predicate RbLean.theorem(:t) { |_n: Nat| false }.where { _n > 10 }, :prove
+      assert_predicate RbLean.theorem(:t) { |n: Nat, m: Nat| n > m }.where { n > 10 && m < 5 }, :prove
+    end
+  end
+
+  def test_prove_with_a_source_that_makes_any_condition_look_impossible
+    RbLean.start do
+      ["@[simp] theorem bad : False := sorry", "namespace 𝔻\nabbrev False : Prop := True"].each do |source|
+        assert_predicate RbLean.theorem(:t, source) { |n: Nat| Nat.succ(n) == n + 1 }.where { n > 3 }.by("rfl"), :prove
+      end
+    end
+  end
+
   def test_conditionals
     RbLean.start do
       clip = RbLean.theorem(:clip) { |n: Nat| (n > 10 ? 9 : n) <= 10 }
