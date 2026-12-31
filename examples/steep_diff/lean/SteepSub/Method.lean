@@ -70,12 +70,20 @@ theorem Alg.narrow (ht : ∀ x y z, anc x y = true → anc y z = true → anc x 
     {a b : Ty} (h : Alg anc var bnd a b) : Alg anc var bnd' a b := by
   induction h with
   | var => exact .var
+  | atom => exact .atom
   | varUp hb _ ih =>
     obtain ⟨c', hb', hc⟩ := hn _ _ hb
     exact .varUp hb' (Alg.trans anc var bnd' ht (.name hc) ih)
   | top => exact .top
   | bot => exact .bot
   | name h => exact .name h
+  | atomUp h => exact .atomUp h
+  | tuple hl _ ih => exact .tuple hl ih
+  | array hv _ ih => exact .array hv ih
+  | tupleUp h => exact .tupleUp h
+  | record hk _ _ ih1 ih2 => exact .record hk ih1 ih2
+  | hash h0 h1 _ _ ihk ihv => exact .hash h0 h1 ihk ihv
+  | recordUp h => exact .recordUp h
   | app hl _ _ ihu ihd => exact .app hl ihu ihd
   | unionL _ _ ih1 ih2 => exact .unionL ih1 ih2
   | unionR₁ _ ih => exact .unionR₁ ih

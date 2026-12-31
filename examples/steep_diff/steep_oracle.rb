@@ -25,5 +25,6 @@ class SteepOracle
 
   private
 
-  def type(rbs) = @factory.type(RBS::Parser.parse_type(rbs))
+  # Not the names as written: Steep reads a relative name such as `String` as `untyped`, which passes every check.
+  def type(rbs) = @factory.type(RBS::Parser.parse_type(rbs).map_type_name { |name, *| name.absolute! })
 end
