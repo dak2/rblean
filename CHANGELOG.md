@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.1](https://github.com/dak2/rblean/compare/v0.16.0...v0.16.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* judge what a counterexample's block returned, not what it became later ([#162](https://github.com/dak2/rblean/issues/162)) ([cfe7e62](https://github.com/dak2/rblean/commit/cfe7e62dd838d61259fb1062449345099b625a1a))
+* load a project's modules again after `lake build` ([#168](https://github.com/dak2/rblean/issues/168)) ([9d89550](https://github.com/dak2/rblean/commit/9d895500ae22fd19388777a19b9d752a5160f632))
+* pass UInt64 and USize as integers ([#163](https://github.com/dak2/rblean/issues/163)) ([4bd620f](https://github.com/dak2/rblean/commit/4bd620f4ded7c0db221ff73b685b2c3c2f1e0c4c))
+* refuse constructors that would be the same Ruby constant ([#165](https://github.com/dak2/rblean/issues/165)) ([36260bd](https://github.com/dak2/rblean/commit/36260bd6904c80ee0769e7e9cc1f186567b6825e))
+* refuse every number too large for its type in a theorem ([#166](https://github.com/dak2/rblean/issues/166)) ([26ef434](https://github.com/dak2/rblean/commit/26ef43481a7476412f1370e6266e3fd5985cf959))
+* try the source's strings in counterexample ([#167](https://github.com/dak2/rblean/issues/167)) ([965f40f](https://github.com/dak2/rblean/commit/965f40f0c8a892a30ddda646631d125187dfd537))
+
 ## [0.16.0](https://github.com/dak2/rblean/compare/v0.15.0...v0.16.0) (2026-12-30)
 
 
