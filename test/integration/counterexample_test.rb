@@ -135,6 +135,22 @@ class CounterexampleIntegrationTest < Minitest::Test
     end
   end
 
+  def test_block_that_raises
+    source = "def ok (xs : List Nat) (s : String) (r : Nat) : Bool := true"
+    RbLean.start(timeout: 60) do |l|
+      e = assert_raises(KeyError) do
+        l.counterexample("ok", source) do |xs, _|
+          xs << 0
+          raise KeyError.new("no key", key: 1, receiver: {})
+        end
+      end
+      # As the block got them, without the added 0
+      assert_match(/\Ano key \(for the arguments \[\d?\], ".?"\)\z/, e.message)
+      assert_equal 1, e.key
+      assert_match(/counterexample_test/, e.backtrace.first)
+    end
+  end
+
   def test_strings_in_the_source
     source = <<~'LEAN'
       def isAdmin (s : String) (r : Bool) : Bool := r == (s == "admin")
