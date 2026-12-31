@@ -71,6 +71,12 @@ module RbLean
       lemma.with(source:)
     end
 
+    # Not default_tactics: most conditions are possible, and trying every induction would take longer than the proof.
+    def impossible
+      grind = ["grind", *("grind [#{functions.join(", ")}]" if functions.any?), "(simp_all; done)"]
+      with(name: "_root_.rblean_impossible", conclusion: "_root_.False", tactics: "first\n| #{grind.join("\n| ")}")
+    end
+
     def declaration(lemmas)
       "theorem #{lean_name}#{binders} :\n    #{conclusion} := by\n#{(tactics || default_tactics(lemmas)).gsub(/^(?=.)/, "  ").chomp}\n"
     end
@@ -169,9 +175,27 @@ module RbLean
       end
 
       timed("prove") { reject_wrapped_numbers(theorem, timeout) }
+      timed("prove") { reject_impossible_conditions(theorem, timeout) }
       # Not success? alone: Lean accepts a proof by sorry, or from any axiom the source declares.
       axioms = timed("prove") { theorem_axioms(theorem.__send__(:lean_name), text, timeout) } - STANDARD_AXIOMS
       axioms.empty? || raise(ProofError.new(theorem.name, axioms:))
+    end
+
+    # Not true for these: a mistake in `where` would make any theorem hold.
+    def reject_impossible_conditions(theorem, timeout)
+      # Not a theorem that concludes `false`: it is the way to say that the conditions never hold.
+      return if theorem.hypotheses.empty? || theorem.conclusion == "false"
+
+      impossible = theorem.__send__(:impossible)
+      text = theorem_text([impossible])
+      return unless elaborate(text, timeout:).errors.empty?
+      # Not when the proof assumes more: from `theorem bad : False := sorry`, any condition would be impossible.
+      return unless (theorem_axioms(impossible.name, text, timeout) - STANDARD_AXIOMS).empty?
+
+      raise TermError, "no values satisfy the conditions of #{theorem.name}: #{theorem.hypotheses.values.join(", ")}"
+    rescue TimeoutError
+      # Not raised: the theorem itself is proved.
+      nil
     end
 
     def failure(theorems, timeout)
