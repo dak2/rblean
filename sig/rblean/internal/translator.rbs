@@ -20,6 +20,7 @@ module RbLean
       private
 
       def typed_variables: () -> Hash[Symbol, String]
+      def typed: (untyped node) -> [Symbol, String]
       def type: (untyped node, Integer level) -> String
       def conjuncts: (untyped node) -> Array[untyped]
 
@@ -31,6 +32,7 @@ module RbLean
       def local_names: (untyped iseq) -> untyped
       def starts: (untyped node) -> Array[untyped]
       def parameters: (untyped node) -> Array[String]
+      def parameter: (untyped node) -> String
       def body: (untyped node, ?Integer level) -> String
       def single: (untyped node) -> untyped
       def term: (untyped node, Integer level) -> String

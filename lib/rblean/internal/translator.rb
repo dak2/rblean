@@ -70,13 +70,16 @@ module RbLean
         list = @node.parameters.is_a?(Prism::BlockParametersNode) ? @node.parameters.parameters : reject(@node.parameters)
         keywords = list ? list.keywords : []
         reject(@node.parameters) if list.nil? || list.compact_child_nodes.size != keywords.size || @node.parameters.locals.any?
-        keywords.to_h do |k|
-          raise ArgumentError, "#{k.name} needs a Lean type, such as `#{k.name}: Nat`" unless k.is_a?(Prism::OptionalKeywordParameterNode)
+        keywords.to_h { typed(it) }
+      end
 
-          type = type(k.value, 0)
-          @names << k.name.to_s
-          [k.name, type]
-        end
+      # The name and the type of `n: Nat`.
+      def typed(node)
+        raise ArgumentError, "#{node.name} needs a Lean type, such as `#{node.name}: Nat`" unless node.is_a?(Prism::OptionalKeywordParameterNode)
+
+        type = type(node.value, 0)
+        @names += [node.name.to_s]
+        [node.name, type]
       end
 
       def type(node, level)
@@ -167,17 +170,27 @@ module RbLean
       def parameters(node)
         case node.parameters
         when nil then []
-        when Prism::ItParametersNode then ["it"]
+        when Prism::ItParametersNode
+          @names += ["it"]
+          ["it"]
         when Prism::BlockParametersNode
           list = node.parameters.parameters
-          names = list ? list.requireds : []
+          names = list ? [*list.requireds, *list.keywords] : []
           # Not ignored: `|n; k|` hides an outer k, whose value would be used in its place.
           reject(node.parameters) unless node.parameters.locals.empty?
-          # Not only the required ones: a default or a splat has no counterpart in Lean's `fun`.
+          # Not the others: a default or a splat has no counterpart in Lean's `fun`.
           reject(node.parameters) if list && list.compact_child_nodes.size != names.size
-          names.map { it.is_a?(Prism::RequiredParameterNode) ? it.name.to_s : reject(it) }
+          names.map { parameter(it) }
         else reject(node.parameters)
         end
+      end
+
+      def parameter(node)
+        # Not without the type: in `Exists { |k: Int| k + 1 == 0 }`, Lean would take k for a natural number.
+        return typed(node).then { |name, type| "(#{quote(name.to_s)} : #{type})" } unless node.is_a?(Prism::RequiredParameterNode)
+
+        @names += [node.name.to_s]
+        quote(node.name.to_s)
       end
 
       def body(node, level = 0) = term(single(node.body || reject(node)), level)
@@ -334,11 +347,10 @@ module RbLean
       def function(node)
         reject(node) unless node.is_a?(Prism::BlockNode)
 
+        saved = @names
         params = parameters(node)
         reject(node) if params.empty?
-        saved = @names
-        @names += params
-        "(fun #{params.map { quote(it) }.join(" ")} => #{body(node)})"
+        "(fun #{params.join(" ")} => #{body(node)})"
       ensure
         @names = saved if saved
       end
