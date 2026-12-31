@@ -3,7 +3,9 @@ module RbLean
     attr_reader name: String
     attr_reader axioms: Array[String]
     attr_reader proof: bool
-    def initialize: (name: String, axioms: Array[String], proof: bool) -> void
+    attr_reader vacuous: bool
+    def initialize: (name: String, axioms: Array[String], proof: bool, ?vacuous: bool) -> void
     def proof?: () -> bool
+    def vacuous?: () -> bool
   end
 end

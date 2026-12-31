@@ -93,6 +93,27 @@ class AxiomsIntegrationTest < Minitest::Test
     end
   end
 
+  def test_vacuous_declarations
+    source = <<~LEAN
+      def even (n : Nat) : Bool := n % 2 = 0
+      theorem numbers (n : Nat) (h : n > 5) (h' : n < 3) : n = 100 := by omega
+      theorem conjunction : ∀ n : Nat, n > 5 ∧ n < 3 → n ≠ 7 := by omega
+      theorem not (n : Nat) (h : n > 5) (h' : n < 3) : ¬n = 7 := by omega
+      theorem definition (n : Nat) (h : even n = true) (h' : even n = false) : n = 3 := by simp_all
+      theorem typo (n : Nat) (h : n > 5) (h' : n < 3) : n = 100 := sorry
+      example (n : Nat) (h : n > 5) (h' : n < 3) : n = 100 := by omega
+      theorem possible (n : Nat) (h : n > 5) : n > 1 := by omega
+      theorem onPurpose (n : Nat) (h : n > 5) (h' : n < 3) : False := by omega
+      theorem noHypotheses : 1 + 1 = 2 := rfl
+      def notProof (n : Nat) (_ : n > 5) (_ : n < 3) : Nat := n
+      @[simp] theorem bad : False := sorry
+      theorem possibleAfterBad (n : Nat) (h : n > 5) : n > 1 := by omega
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_equal %w[numbers conjunction not definition typo example], l.declarations(source).select(&:vacuous?).map(&:name)
+    end
+  end
+
   def test_declaration_axioms_under_strict
     RbLean.start(strict: true, timeout: 60) do |l|
       assert_equal({ "𝕜" => ["sorryAx"], "example" => ["sorryAx"] },

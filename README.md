@@ -194,6 +194,14 @@ RbLean.start do |lean|
 end
 ```
 
+`vacuous?` is true for a proof whose hypotheses Lean finds contradictory: it holds for no values, so it says nothing. A theorem that concludes `False` is never vacuous, as that is the way to state the contradiction on purpose. Lean does not find every contradiction.
+
+```ruby
+RbLean.start do |lean|
+  lean.declarations("theorem t (n : Nat) (h : n > 5) (h' : n < 3) : n = 100 := by omega").first.vacuous?  # => true
+end
+```
+
 ### Read the goals of a proof
 
 A document is a named source that the server keeps open. `goals` returns the tactic goals at a position (1-based line and column), and `term_goal` the expected type of the term there.

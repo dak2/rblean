@@ -215,7 +215,7 @@ module RbLean
     end
 
     def declarations_in(target, source, timeout)
-      timed("declarations") { find_declarations(target, source, timeout) }
+      timed("declarations") { find_declarations(target, source, timeout, hypotheses: true) }
     end
 
     def describe(name, source, method_name, timeout)
@@ -381,7 +381,7 @@ module RbLean
       list.split(/,\s+/)
     end
 
-    def find_declarations(target, source, timeout)
+    def find_declarations(target, source, timeout, hypotheses: false)
       # Not import Lean before the whole source: Lean rejects the source's own imports after any other line.
       header, body = split_header(source.to_s)
       # Not under warningAsError: strict would turn the sorry warning this looks for into an error.
@@ -395,13 +395,13 @@ module RbLean
 
       lines = "#{before.count("\n") + 1} #{text.count("\n")}"
       result = target.elaborate("#{text}#eval show Lean.Elab.Command.CommandElabM Unit from " \
-                                "do IO.println (← _root_.RbLeanAxioms.run #{lines}).compress\n", timeout:)
+                                "do IO.println (← _root_.RbLeanAxioms.run #{lines} #{hypotheses}).compress\n", timeout:)
       last = result.source.count("\n")
       error = result.errors.first
       output = result.infos.find { |m| m.line == last }
       raise Error, "axioms helper failed: #{error ? error.text : "no output"}" if error || output.nil?
 
-      JSON.parse(output.text).map { |name, axioms, proof| Declaration.new(name:, axioms:, proof:) }
+      JSON.parse(output.text).map { |name, axioms, proof, vacuous| Declaration.new(name:, axioms:, proof:, vacuous:) }
     end
 
     def evaluate(source, action, timeout:, commands: "")

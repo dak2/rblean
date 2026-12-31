@@ -1,9 +1,31 @@
 namespace RbLeanAxioms
 open Lean Elab Command
 
-def entry (name : String) (n : Name) : CoreM Json := do
-  let proof ← (Meta.isProp (← getConstInfo n).type).run'
-  return Json.arr #[name, toJson ((← collectAxioms n).map toString), proof]
+def refuted : TermElabM Bool := do
+  let goal ← Meta.mkFreshExprSyntheticOpaqueMVar (mkConst ``False)
+  unless (← Tactic.run goal.mvarId! (Tactic.evalTactic (← `(tactic| first | grind | (simp_all; done))))).isEmpty do return false
+  -- Not when the proof assumes more: from `theorem bad : False := sorry`, any hypotheses would be contradictory.
+  let axioms ← (← instantiateMVars goal).getUsedConstants.flatMapM (collectAxioms ·)
+  return axioms.all #[``propext, ``Classical.choice, ``Quot.sound].contains
+
+def vacuous (type : Expr) : MetaM Bool :=
+  -- Not forallTelescopeReducing: it would read the conclusion `¬p` as `False`.
+  Meta.forallTelescope type fun xs conclusion => do
+    -- Not a theorem that concludes `False`: it is the way to say that the hypotheses contradict each other.
+    if conclusion.isConstOf ``False then return false
+    unless ← xs.anyM Meta.isProof do return false
+    let saved ← getThe Core.State
+    try
+      -- Not the source's own limit: this must stay short next to the proof itself.
+      withTheReader Core.Context ({ · with maxHeartbeats := 50000 * 1000 }) <| withCurrHeartbeats <|
+        tryCatchRuntimeEx refuted.run' fun _ => pure false
+    finally set saved
+
+def entry (name : String) (hypotheses : Bool) (n : Name) : CoreM Json := do
+  let type := (← getConstInfo n).type
+  let proof ← (Meta.isProp type).run'
+  let vacuous ← if proof && hypotheses then (vacuous type).run' else pure false
+  return Json.arr #[name, toJson ((← collectAxioms n).map toString), proof, vacuous]
 
 def exampleKey : Name := `RbLeanAxioms.examples
 
@@ -28,9 +50,9 @@ def recordExamples : CommandElabM Unit := do
   let entries ← match env? with
     | some env => liftCoreM <| withoutModifyingEnv do
       setEnv env
-      env.constants.map₂.toList.filter (isExample ·.1) |>.toArray.mapM (entry "example" ·.1)
+      env.constants.map₂.toList.filter (isExample ·.1) |>.toArray.mapM (entry "example" true ·.1)
     -- Not empty: an example whose environment is missing would look proved.
-    | none => pure #[Json.arr #["example", toJson #["sorryAx"], false]]
+    | none => pure #[Json.arr #["example", toJson #["sorryAx"], false, false]]
   -- Not a message: `#guard_msgs` could swallow or change it.
   let name := exampleKey.num (← getEnv).constants.map₂.toList.length
   liftCoreM <| addDecl <| .defnDecl {
@@ -49,7 +71,7 @@ def elabMutualExamples : CommandElab := fun stx => do
   elabMutual stx
   recordExamples
 
-def run (firstLine lastLine : Nat) : CommandElabM Json := do
+def run (firstLine lastLine : Nat) (hypotheses : Bool) : CommandElabM Json := do
   let mut decls := #[]
   let mut examples := #[]
   for (n, c) in (← getEnv).constants.map₂.toList do
@@ -66,7 +88,7 @@ def run (firstLine lastLine : Nat) : CommandElabM Json := do
         decls := decls.push (r.range.pos, toString user, n)
   decls := decls.qsort fun (p, a, _) (q, b, _) =>
     p.line < q.line || (p.line == q.line && (p.column < q.column || (p.column == q.column && a < b)))
-  let named ← decls.mapM fun (_, user, n) => liftCoreM (entry user n)
+  let named ← decls.mapM fun (_, user, n) => liftCoreM (entry user hypotheses n)
   return Json.arr (named ++ (examples.qsort (·.1 < ·.1)).flatMap (·.2))
 
 end RbLeanAxioms
