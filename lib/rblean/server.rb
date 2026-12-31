@@ -25,8 +25,8 @@ module RbLean
     SHRINK_CASES = 100
     SHRINK_ROUNDS = 50
     DISCARD_ROUNDS = 10
-    NUMBERS_TIMEOUT = 5
-    private_constant :SHRINK_CASES, :SHRINK_ROUNDS, :DISCARD_ROUNDS, :NUMBERS_TIMEOUT
+    LITERALS_TIMEOUT = 5
+    private_constant :SHRINK_CASES, :SHRINK_ROUNDS, :DISCARD_ROUNDS, :LITERALS_TIMEOUT
     AXIOMS = File.read(File.join(__dir__, "axioms.lean"), encoding: Encoding::UTF_8).freeze
     private_constant :AXIOMS
 
@@ -132,10 +132,10 @@ module RbLean
       generator = Internal::Generator.new(info["types"], random)
       search = ->(g, limit) { search(name, source, bindings, params, g, count, limit, &block) }
       found, tested = search.(generator, timeout)
-      numbers = inputs.empty? ? [] : Internal::Generator.numbers(source.to_s)
-      unless found || numbers.empty?
+      literals = { numbers: Internal::Generator.numbers(source.to_s), strings: Internal::Generator.strings(source.to_s) }
+      unless found || inputs.empty? || literals.values.all?(&:empty?)
         begin
-          found, more = search.(Internal::Generator.new(info["types"], random, numbers), [timeout || @timeout, NUMBERS_TIMEOUT].min)
+          found, more = search.(Internal::Generator.new(info["types"], random, **literals), [timeout || @timeout, LITERALS_TIMEOUT].min)
           tested += more
         rescue TimeoutError, ServerError
           # Not raised: a function such as fib is fine on the small values, but may never end near these numbers.

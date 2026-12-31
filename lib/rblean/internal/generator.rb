@@ -4,14 +4,19 @@ module RbLean
   module Internal
     class Generator
       # Not random text: a property about keys only fails when generated keys collide.
-      STRINGS = ["", "a", "b", "𝕜"].freeze
-      CHARS = %w[a b 𝕜].freeze
+      STRINGS = ["", "a", "b", "ab", "𝕜", "A", " "].freeze
+      CHARS = ["a", "b", "𝕜", "A", " "].freeze
+      # Comments and raw strings too: a quote in one would otherwise pair with the next string's.
+      # Not every apostrophe: a name such as `f'` may end in one.
+      TEXT = %r{--[^\n]*|(?<comment>/-(?:\g<comment>|(?!-/).)*+(?:-/|\z))|(?<![\p{L}\p{N}_'!?])r(?<hashes>\#*)"(?<raw>.*?)"\k<hashes>|
+                "(?<string>(?:[^"\\]|\\.)*)"|(?<![\p{L}\p{N}_'!?])'(?<char>[^'\\]|\\(?:x\h{2}|u\h{4}|.))'}mx
+      ESCAPES = { "n" => "\n", "r" => "\r", "t" => "\t" }.freeze
       FIXED = { "UInt8" => 8, "UInt16" => 16, "UInt32" => 32, "UInt64" => 64, "USize" => 64,
                 "Int8" => -8, "Int16" => -16, "Int32" => -32, "Int64" => -64 }.transform_values do |bits|
         bits.positive? ? 0..((2**bits) - 1) : -(2**(-bits - 1))..((2**(-bits - 1)) - 1)
       end.freeze
       DEPTH = 100
-      private_constant :STRINGS, :CHARS, :FIXED, :DEPTH
+      private_constant :STRINGS, :CHARS, :TEXT, :ESCAPES, :FIXED, :DEPTH
 
       # Not a Lean string kept alone: shrinking needs the value's parts.
       Node = Data.define(:tree, :head, :args)
@@ -34,10 +39,28 @@ module RbLean
         found.uniq.flat_map { [it - 1, it, it + 1, -it - 1, -it, -it + 1] }.uniq
       end
 
-      def initialize(types, random, numbers = [])
+      # The strings and characters in a Lean source.
+      def self.strings(source)
+        found = source.to_enum(:scan, TEXT).filter_map do
+          match = Regexp.last_match
+          match[:raw] || (match[:string] || match[:char])&.gsub(/\\(?:x(\h{2})|u(\h{4})|\n\s*|(.))/m) do
+            *codes, char = Regexp.last_match.captures
+            code = codes.compact.first
+            code ? [code.hex].pack("U") : ESCAPES.fetch(char, char.to_s)
+          end
+        end
+        found.select(&:valid_encoding?).uniq
+      end
+
+      def initialize(types, random, numbers: [], strings: [])
         @types = types
         @random = random
         @numbers = numbers
+        # Not the strings alone: code often forgets the other case, or a space at an end.
+        @strings = strings.flat_map { [it, it.swapcase, "#{it} "] }.uniq
+        # Not left to chance: with several strings, 100 cases would often miss the one that matters.
+        @untried = [*strings, *@strings].uniq
+        @chars = @strings.flat_map(&:chars).uniq
       end
 
       # Not the tree alone: a structure's field may be a subtype too, and its condition applies the same way.
@@ -60,8 +83,8 @@ module RbLean
         # Not beyond 2**53: a Float skips integers there.
         when "Float" then Node.new(tree, number(-(2**53)..(2**53))&.to_f || (@random.rand((-2 * n)..(2 * n)) / 2.0), [])
         when "Bool" then Node.new(tree, @random.rand(2).zero?, [])
-        when "String" then Node.new(tree, STRINGS[@random.rand(0..[n, STRINGS.size - 1].min)], [])
-        when "Char" then Node.new(tree, CHARS[@random.rand(CHARS.size)], [])
+        when "String" then Node.new(tree, near_string(n) || sample(STRINGS.first(n + 2)), [])
+        when "Char" then Node.new(tree, sample(@chars.empty? || @random.rand(2).zero? ? CHARS : @chars), [])
         when *FIXED.keys then Node.new(tree, number(FIXED[tree["const"]]) || fixed(FIXED[tree["const"]], n), [])
         when "Fin" then Node.new(tree, number(0...fin_size(tree)) || @random.rand(0..[2 * n, fin_size(tree) - 1].min), [])
         # Not `n / 2` as for List: a Vector cannot be empty, so its elements keep the size, as for Prod, to reach DEPTH.
@@ -105,10 +128,10 @@ module RbLean
         args = node.args.map { lean(it) }
         case node.tree["const"]
         when "Int", "Float", "Fin", *FIXED.keys then "(#{node.head} : #{self.class.type(node.tree)})"
-        when "Char" then "'#{node.head.gsub(/[\\']/) { |c| "\\#{c}" }}'"
+        when "Char" then "'#{escape(node.head, "'")}'"
         when "Vector" then "(#[#{args.join(", ")}].toVector : #{self.class.type(node.tree)})"
         when "Nat", "Bool" then node.head.to_s
-        when "String" then "\"#{node.head.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
+        when "String" then "\"#{escape(node.head, '"')}\""
         when "List" then "[#{args.join(", ")}]"
         when "Array" then "#[#{args.join(", ")}]"
         when "Option" then args.empty? ? "none" : "(some #{args[0]})"
@@ -129,7 +152,7 @@ module RbLean
         when "Nat", "Int", "Fin", *FIXED.keys then smaller(head).map { node.with(head: it) }
         when "Float" then [0.0, head.truncate.to_f].uniq.select { it.abs < head.abs }.map { node.with(head: it) }
         when "Bool" then head ? [node.with(head: false)] : []
-        when "String" then head.empty? ? [] : [node.with(head: "")]
+        when "String" then shorter(head).map { node.with(head: it) }
         when "Char" then head == CHARS[0] ? [] : [node.with(head: CHARS[0])]
         when "List", "Array", "Option", "Std.HashMap", "Std.HashSet" then [*fewer_args(node), *smaller_args(node)]
         when "Prod", "Vector", "Subtype", "Sum", "Except" then smaller_args(node)
@@ -151,6 +174,26 @@ module RbLean
 
         within = @numbers.select { range.cover?(it) }
         within[@random.rand(within.size)] unless within.empty?
+      end
+
+      def near_string(n)
+        return if @strings.empty? || @random.rand(2).zero?
+
+        # Not only whole strings: a character such as a quote matters anywhere in a value.
+        @random.rand(2).zero? ? @untried.shift || sample(@strings) : Array.new(@random.rand(1..(n + 1))) { sample(@chars) }.join
+      end
+
+      def sample(values) = values[@random.rand(values.size)]
+
+      # Not raw control characters: Lean reads "\r\n" in its input as "\n".
+      def escape(text, quote) = text.gsub(/[\\#{quote}]/) { "\\#{it}" }.gsub(/[\x00-\x1f\x7f]/) { format("\\x%02x", it.ord) }
+
+      def shorter(text)
+        half = text.size / 2
+        # Not each character of a long text: that many near copies of it would fill the memory.
+        width = (text.size / 100.0).ceil
+        cuts = (0...text.size).step(width).map { |i| text[0, i] + text[(i + width)..].to_s } unless text.empty?
+        ["", text[0, half], text[half..], *cuts].uniq - [text]
       end
 
       # Not only half and one less: from 10001, the smallest above 5100 would take more rounds than there are.

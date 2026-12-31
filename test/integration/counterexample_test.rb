@@ -135,6 +135,23 @@ class CounterexampleIntegrationTest < Minitest::Test
     end
   end
 
+  def test_strings_in_the_source
+    source = <<~'LEAN'
+      def isAdmin (s : String) (r : Bool) : Bool := r == (s == "admin")
+      def escape (s : String) : String := String.join (s.toList.map fun c => if c == '"' || c == '\\' then "\\" ++ c.toString else c.toString)
+      def escapes (s r : String) : Bool := r == escape s
+      def reverses (s r : String) : Bool := r == String.ofList s.toList.reverse
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      assert_nil(l.counterexample("isAdmin", source) { |s| s == "admin" })
+      assert_equal [["admin"], false], l.counterexample("isAdmin", source) { |_| false }
+      refute_nil(l.counterexample("isAdmin", source) { |s| s.downcase == "admin" })
+      assert_nil(l.counterexample("escapes", source) { |s| s.gsub(/["\\]/) { "\\#{it}" } })
+      assert_equal [["\\"], "\\"], l.counterexample("escapes", source) { |s| s.gsub('"') { "\\\"" } }
+      assert_equal [["ab"], "ab"], l.counterexample("reverses", source, &:itself)
+    end
+  end
+
   def test_structure_with_a_parent
     RbLean.start(timeout: 60) do |l|
       assert_nil l.counterexample("Point3.sumIs", SOURCE) { |p| p.x + p.z }

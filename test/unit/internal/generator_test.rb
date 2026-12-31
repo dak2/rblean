@@ -38,7 +38,7 @@ class GeneratorTest < Minitest::Test
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
     100.times do
       term = generator.lean(generator.value(t("Prod", t("List", t("Option", t("Int"))), t("𝕜.Box", t("String"))), 3))
-      assert_match(/\A\(\[.*\], \(\{ «x» := "(|a|b|𝕜)" \} : \(𝕜\.Box String\)\)\)\z/, term)
+      assert_match(/\A\(\[.*\], \(\{ «x» := "(|a|b|ab|𝕜|A| )" \} : \(𝕜\.Box String\)\)\)\z/, term)
     end
   end
 
@@ -76,7 +76,7 @@ class GeneratorTest < Minitest::Test
     generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
     type = t("Prod", t("UInt8"), t("Prod", t("Int8"), t("Prod", t("Fin", t("5")), t("Vector", t("Char"), t("2")))))
     terms = 200.times.map { generator.lean(generator.value(type, 3)) }
-    vector = "\\(#\\['[ab𝕜]', '[ab𝕜]'\\]\\.toVector : \\(Vector Char 2\\)\\)"
+    vector = "\\(#\\['[ab𝕜A ]', '[ab𝕜A ]'\\]\\.toVector : \\(Vector Char 2\\)\\)"
     terms.each { assert_match(/\A\(\(\d+ : UInt8\), \(\(-?\d+ : Int8\), \(\([0-4] : \(Fin 5\)\), #{vector}\)\)\)\z/, it) }
     assert(terms.any? { it.include?("(255 : UInt8)") } && terms.any? { it.include?("(-128 : Int8)") })
   end
@@ -137,7 +137,8 @@ class GeneratorTest < Minitest::Test
   end
 
   def test_values_next_to_numbers
-    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1), RbLean::Internal::Generator.numbers("300 (2^64 = 18446744073709551616)"))
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1),
+                                                numbers: RbLean::Internal::Generator.numbers("300 (2^64 = 18446744073709551616)"))
     heads = ->(tree) { 200.times.map { generator.value(tree, 1).head }.uniq }
     assert_empty [299, 300, 301] - heads.(t("Nat"))
     assert_empty [-301, -300, -299, 299, 300, 301] - heads.(t("Int"))
@@ -146,6 +147,42 @@ class GeneratorTest < Minitest::Test
     assert_empty(heads.(t("UInt8")).grep_v(0..255))
     assert_equal 300, heads.(t("Fin", t("301"))).max
     assert(heads.(t("Nat")).any? { it < 3 })
+  end
+
+  def test_strings_in_a_source
+    strings = ->(source) { RbLean::Internal::Generator.strings(source) }
+    source = %q(def f' := s == "admin" || c == '"' || c == '\\\\' || s == "\\x1d\\u0041".take 0 ++ "𝕜\\n")
+    assert_equal ["admin", "\"", "\\", "\u001dA", "𝕜\n"], strings.(source)
+    assert_equal ["a"], strings.("-- 5\" wide\n/- \" -/ x == \"a\"")
+    assert_equal ["a"], strings.("/- /- in -/ \" -/ x == \"a\"")
+    assert_equal ['\d"', "b"], strings.('r#"\d""# ++ "b"')
+    assert_equal %w[z y], strings.("c == f' 'z' || c == f'' 'y'")
+    assert_equal ["ab"], strings.("\"a\\\n    b\"")
+  end
+
+  def test_values_near_strings
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1), strings: %W[admin \n])
+    heads = 500.times.map { generator.value(t("String"), 3).head }.uniq
+    assert_empty ["admin", "ADMIN", "admin ", "\n", "", "a"] - heads
+    assert(heads.any? { it.size > 1 && it.include?("\n") && it != "\n " })
+    assert_includes 200.times.map { generator.lean(generator.value(t("Char"), 3)) }, "'\\x0a'"
+  end
+
+  def test_every_string_is_tried
+    strings = ("a".."j").map { it * 3 }
+    50.times do |seed|
+      generator = RbLean::Internal::Generator.new(TYPES, Random.new(seed), strings:)
+      assert_empty strings - 100.times.map { generator.value(t("String"), 3).head }
+    end
+  end
+
+  def test_shrink_string
+    generator = RbLean::Internal::Generator.new(TYPES, Random.new(1))
+    node = RbLean::Internal::Generator::Node.new(t("String"), "abc", [])
+    assert_equal ["", "a", "bc", "ac", "ab"], generator.shrink(node).map(&:head)
+    assert_equal [""], generator.shrink(node.with(head: "a")).map(&:head)
+    assert_empty generator.shrink(node.with(head: ""))
+    assert_operator generator.shrink(node.with(head: ("a".."zzz").to_a.join)).size, :<=, 103
   end
 
   def test_shrink_case_takes_turns_between_inputs
