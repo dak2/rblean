@@ -12,8 +12,9 @@ module RbLean
 
       def self.type: (Hash[String, untyped] tree) -> String
       def self.numbers: (String source) -> Array[Integer]
+      def self.strings: (String source) -> Array[String]
 
-      def initialize: (Hash[String, Hash[String, untyped]] types, Random random, ?Array[Integer] numbers) -> void
+      def initialize: (Hash[String, Hash[String, untyped]] types, Random random, ?numbers: Array[Integer], ?strings: Array[String]) -> void
       def subtype?: (Hash[String, untyped] tree, ?Array[String] seen) -> bool
       def value: (Hash[String, untyped] tree, Integer size) -> Node
       def lean: (Node node) -> String
