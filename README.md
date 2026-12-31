@@ -274,7 +274,7 @@ Values map like this:
 
 | Lean | Ruby |
 | --- | --- |
-| `Nat`, `Int`, `Fin n`, `UInt8`–`UInt64`, `Int8`–`Int64` | `Integer`, checked against the type's range |
+| `Nat`, `Int`, `Fin n`, `UInt8`–`UInt64`, `USize`, `Int8`–`Int64` | `Integer`, checked against the type's range |
 | `Float` | `Float`, `NaN` and `Infinity` included |
 | `String` | `String` |
 | `Char` | a `String` of one character |

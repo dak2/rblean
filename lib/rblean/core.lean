@@ -1,7 +1,7 @@
 namespace RbLeanCore
 open Lean
 
--- Not Lean's: it has ToJson and FromJson for UInt64 and USize, but not for these. Low priority, so the source's own still win.
+-- Not Lean's: it has none for most of these. Low priority, so the source's own still win.
 def bounded (name : String) (lo hi : Int) (j : Json) : Except String Int := do
   let k : Int ← fromJson? j
   if lo ≤ k ∧ k ≤ hi then pure k else throw s!"{k} does not fit in {name}"
@@ -20,6 +20,12 @@ instance (priority := low) : ToJson Int32 := ⟨(toJson ·.toInt)⟩
 instance (priority := low) : FromJson Int32 := ⟨fun j => (Int32.ofInt ·) <$> bounded "Int32" Int32.minValue.toInt Int32.maxValue.toInt j⟩
 instance (priority := low) : ToJson Int64 := ⟨(toJson ·.toInt)⟩
 instance (priority := low) : FromJson Int64 := ⟨fun j => (Int64.ofInt ·) <$> bounded "Int64" Int64.minValue.toInt Int64.maxValue.toInt j⟩
+
+-- Not Lean's, which writes these two as strings. Not low priority, so that they win over Lean's; the source's own come later and still win.
+instance : ToJson UInt64 := ⟨(toJson ·.toNat)⟩
+instance : FromJson UInt64 := ⟨fun j => (·.toNat.toUInt64) <$> bounded "UInt64" 0 (UInt64.size - 1) j⟩
+instance : ToJson USize := ⟨(toJson ·.toNat)⟩
+instance : FromJson USize := ⟨fun j => (·.toNat.toUSize) <$> bounded "USize" 0 (USize.size - 1) j⟩
 
 instance (priority := low) : ToJson (Fin n) := ⟨(toJson ·.val)⟩
 instance (priority := low) : FromJson (Fin n) where
