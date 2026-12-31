@@ -135,7 +135,6 @@ module RbLean
   end
 
   class Server
-    STANDARD_AXIOMS = %w[propext Classical.choice Quot.sound].freeze
     # Not Lean's default: a misspelled name or a Ruby constant would become a variable that stands for any value.
     NO_AUTO_IMPLICIT = "set_option autoImplicit false"
     LITERALS = File.read(File.join(__dir__, "literals.lean"), encoding: Encoding::UTF_8).freeze
@@ -144,7 +143,7 @@ module RbLean
     MAY_WRAP = /\(-?\d++\s*+:\s*+(?!(?:Nat|Int|Float)\))/
     # What lets a source change how Lean prints a number, and so hide its type
     PRINTING = /\bpp\.|notation|delab|unexpander/
-    private_constant :STANDARD_AXIOMS, :NO_AUTO_IMPLICIT, :LITERALS, :NUMBER_TYPES, :MAY_WRAP, :PRINTING
+    private_constant :NO_AUTO_IMPLICIT, :LITERALS, :NUMBER_TYPES, :MAY_WRAP, :PRINTING
 
     private
 
@@ -177,7 +176,7 @@ module RbLean
       timed("prove") { reject_wrapped_numbers(theorem, timeout) }
       timed("prove") { reject_impossible_conditions(theorem, timeout) }
       # Not success? alone: Lean accepts a proof by sorry, or from any axiom the source declares.
-      axioms = timed("prove") { theorem_axioms(theorem.__send__(:lean_name), text, timeout) } - STANDARD_AXIOMS
+      axioms = timed("prove") { theorem_axioms(theorem.__send__(:lean_name), text, timeout) } - Internal::STANDARD_AXIOMS
       axioms.empty? || raise(ProofError.new(theorem.name, axioms:))
     end
 
@@ -190,7 +189,7 @@ module RbLean
       text = theorem_text([impossible])
       return unless elaborate(text, timeout:).errors.empty?
       # Not when the proof assumes more: from `theorem bad : False := sorry`, any condition would be impossible.
-      return unless (theorem_axioms(impossible.name, text, timeout) - STANDARD_AXIOMS).empty?
+      return unless (theorem_axioms(impossible.name, text, timeout) - Internal::STANDARD_AXIOMS).empty?
 
       raise TermError, "no values satisfy the conditions of #{theorem.name}: #{theorem.hypotheses.values.join(", ")}"
     rescue TimeoutError

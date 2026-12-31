@@ -89,6 +89,9 @@ class CLITest < Minitest::Test
       File.write(file, "theorem 𝕜 : 1 = 2 := sorry\n")
       assert_equal [1, "𝕜: sorryAx\n"], run_cli("axioms", file)[0, 2]
       assert_equal [1, "sorryAx\n"], run_cli("axioms", file, "𝕜")[0, 2]
+      File.write(file, "axiom 𝔸 : 1 = 2\ntheorem 𝕜 : 1 = 2 := 𝔸\n")
+      assert_equal [1, "𝔸\n"], run_cli("axioms", file, "𝕜")[0, 2]
+      assert_equal 1, run_cli("axioms", file).first
       File.write(file, "example : 1 = 2 := sorry\n")
       assert_equal [1, "example: sorryAx\n"], run_cli("axioms", file)[0, 2]
       File.write(file, "theorem 𝕜 : 1 := 1\ntheorem 𝓝 : 2 := 2\n")

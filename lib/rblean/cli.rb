@@ -146,7 +146,8 @@ module RbLean
       EXIT_FAILED
     end
 
-    def exit_code(axioms) = axioms.include?("sorryAx") ? EXIT_FAILED : EXIT_OK
+    # Not sorryAx alone: a proof from an axiom of the file's own shows no more than one by sorry.
+    def exit_code(axioms) = (axioms - Internal::STANDARD_AXIOMS).empty? ? EXIT_OK : EXIT_FAILED
 
     def parse_location(arg)
       m = arg.match(/\A(.+):(\d+):(\d+)\z/)
