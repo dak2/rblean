@@ -309,6 +309,30 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_every_fixed_width_integer
+    widths = [8, 16, 32, 64].flat_map { |n| [["UInt#{n}", 0, (2**n) - 1], ["Int#{n}", -(2**(n - 1)), (2**(n - 1)) - 1]] }
+    widths << ["USize", 0, (2**64) - 1]
+    source = <<~LEAN
+      #{widths.map { |type, _, _| "def id#{type} (x : #{type}) : #{type} := x" }.join("\n")}
+      structure 𝕜 where
+        id : UInt64
+      def next (k : 𝕜) : 𝕜 := ⟨k.id + 1⟩
+      def double (x r : UInt64) : Bool := r == 2 * x
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      widths.each do |type, min, max|
+        same = l.bind("id#{type}", source)
+        [min, max].each { |n| assert_equal n, same.(n) }
+        [min - 1, max + 1].each { |n| assert_equal "#{n} does not fit in #{type}", assert_raises(RbLean::TermError) { same.(n) }.message }
+      end
+      assert_equal 6, l.bind("next", source).(l.bind("𝕜", source).new(id: 5)).id
+      assert_nil(l.counterexample("double", source) { |n| 2 * n % (2**64) })
+      # The source's own instance comes later, so it wins
+      own = "instance : Lean.ToJson UInt64 := ⟨fun _ => .str \"mine\"⟩\ndef one : UInt64 := 1"
+      assert_equal "mine", l.eval("one", own)
+    end
+  end
+
   def test_hash_map
     source = <<~LEAN
       def invert (m : Std.HashMap String Nat) : Std.HashMap Nat (List String) :=
