@@ -257,7 +257,8 @@ module RbLean
       output = params.last
       # Not the values the block got: it may change them in place, and Lean must judge the ones it was given.
       snapshot = JSON.generate(holding.map(&:last), max_nesting: MAX_NESTING)
-      results = holding.map { |_, row| yield(*decode_row(bindings, row, inputs)) }
+      # Not kept as they are: the block may return one object each time, changed in place.
+      results = holding.map { |_, row| copy(yield(*decode_row(bindings, row, inputs))) }
       rows = JSON.parse(snapshot, max_nesting: MAX_NESTING)
       # Not one call per case: each call elaborates the whole source again.
       rows_json = rows.zip(results).map { |row, r| [*row, bindings.encode(r, output)] }
@@ -280,6 +281,19 @@ module RbLean
       json = timed("counterexample") { evaluate(source, action, timeout:, commands: bindings.derived) }
       i = JSON.parse(json).index(false)
       i && [holding[i][0], decode_row(bindings, rows[i], inputs), results[i]]
+    end
+
+    # Not through JSON: a result of the wrong shape for its type must stay as the block returned it.
+    def copy(value)
+      case value
+      when String then value.dup
+      when Array then value.map { copy(it) }
+      when Set then value.to_set { copy(it) }
+      when Hash then value.to_h { |k, v| [copy(k), copy(v)] }
+      when Data then value.with(**value.to_h.transform_values { copy(it) })
+      when ExceptError then ExceptError.new(copy(value.value))
+      else value
+      end
     end
 
     # Not values built in Ruby: a type with its own FromJson has a JSON that only Lean can make.

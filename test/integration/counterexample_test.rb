@@ -117,6 +117,24 @@ class CounterexampleIntegrationTest < Minitest::Test
     end
   end
 
+  def test_block_that_returns_one_object_each_time
+    source = <<~LEAN
+      def single (n : Nat) (xs : List Nat) : Bool := xs == [n]
+      def isEmpty (n : Nat) (xs : List Nat) : Bool := xs.isEmpty
+      def empty (n : Nat) (xs : {xs : List Nat // xs.isEmpty}) : Bool := true
+    LEAN
+    RbLean.start(timeout: 60) do |l|
+      buffer = []
+      assert_nil l.counterexample("single", source) { |n| buffer.replace([n]) }
+      (n,), result = l.counterexample("isEmpty", source) { |k| buffer.replace([k]) }
+      assert_equal [n], result
+      # Not a list, so the counterexample shows it as it was
+      text = +""
+      (n,), result = l.counterexample("empty", source) { |k| text.replace(k.to_s) }
+      assert_equal n.to_s, result
+    end
+  end
+
   def test_structure_with_a_parent
     RbLean.start(timeout: 60) do |l|
       assert_nil l.counterexample("Point3.sumIs", SOURCE) { |p| p.x + p.z }
