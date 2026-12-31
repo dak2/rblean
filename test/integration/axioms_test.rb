@@ -86,6 +86,13 @@ class AxiomsIntegrationTest < Minitest::Test
     end
   end
 
+  def test_declarations_keep_the_order_of_examples
+    source = (1..12).map { |i| i.even? ? "example : 1 = 1 := rfl\n" : "example : Nat := 1\n" }.join
+    RbLean.start(timeout: 60) do |l|
+      assert_equal (1..12).map(&:even?), l.declarations(source).map(&:proof?)
+    end
+  end
+
   def test_declaration_axioms_under_strict
     RbLean.start(strict: true, timeout: 60) do |l|
       assert_equal({ "𝕜" => ["sorryAx"], "example" => ["sorryAx"] },
