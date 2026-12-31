@@ -333,6 +333,14 @@ class BindIntegrationTest < Minitest::Test
     end
   end
 
+  def test_constructors_that_differ_only_in_case
+    source = "inductive 𝕜 where\n  | read\n  | Read"
+    RbLean.start(timeout: 60) do |l|
+      error = assert_raises(RbLean::TermError) { l.bind("𝕜", source) }
+      assert_equal "constructors read and Read would be the same Ruby constant", error.message
+    end
+  end
+
   def test_hash_map
     source = <<~LEAN
       def invert (m : Std.HashMap String Nat) : Std.HashMap Nat (List String) :=

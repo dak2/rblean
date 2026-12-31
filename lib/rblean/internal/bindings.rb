@@ -116,6 +116,10 @@ module RbLean
         end
 
         mod = Module.new
+        # Not the later one in place of the earlier: Ruby would build the wrong constructor.
+        same = desc["ctors"].map { it["name"] }.group_by { constant(it) }.values.find { it.size > 1 }
+        raise TermError, "constructors #{same.join(" and ")} would be the same Ruby constant" if same
+
         desc["ctors"].each do |ctor|
           names = ctor["fields"].map { |f| f["name"] }
           # Not Lean's binder names when one is missing: the derived ToJson then writes the fields as an array.
