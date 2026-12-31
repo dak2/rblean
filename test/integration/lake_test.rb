@@ -2,6 +2,7 @@
 
 require_relative "../test_helper"
 require_relative "../support/lake_project"
+require "rblean/theorem"
 
 class LakeIntegrationTest < Minitest::Test
   include RbLeanTestHelper
@@ -18,6 +19,13 @@ class LakeIntegrationTest < Minitest::Test
     RbLean.start(project: LakeProject.path) do |l|
       r = l.elaborate("import Demo\n#eval hello")
       assert_equal ["\"world\""], r.infos.map(&:text)
+    end
+  end
+
+  def test_theorem_rejects_a_number_too_large_for_an_imported_alias
+    RbLean.start(project: LakeProject.path) do
+      theorem = RbLean.theorem(:t, "import Demo") { |x: Byte| x >= 256 }
+      assert_equal "256 does not fit in Byte: Lean would take another number for it", assert_raises(RbLean::TermError) { theorem.prove }.message
     end
   end
 

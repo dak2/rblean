@@ -17,7 +17,9 @@ module RbLean
     STANDARD_AXIOMS: Array[String]
     NO_AUTO_IMPLICIT: String
     LITERALS: String
-    WRAPPING: Regexp
+    NUMBER_TYPES: String
+    MAY_WRAP: Regexp
+    PRINTING: Regexp
 
     private
 
