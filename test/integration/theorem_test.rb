@@ -278,7 +278,10 @@ class TheoremIntegrationTest < Minitest::Test
       {
         "3 does not fit in Fin 3" => RbLean.theorem(:t) { |i: Fin[3]| i < 3 },
         "-129 does not fit in Int8" => RbLean.theorem(:t) { |x: Int8| x >= -129 },
-        "300 does not fit in Byte" => RbLean.theorem(:t, "abbrev Byte := UInt8") { |n: Nat, x: Byte| n > 300 }.where { x < 300 } # rubocop:disable Lint/UnusedBlockArgument
+        "300 does not fit in Byte" => RbLean.theorem(:t, "abbrev Byte := UInt8") { |n: Nat, x: Byte| n > 300 }.where { x < 300 }, # rubocop:disable Lint/UnusedBlockArgument
+        "256 does not fit in UInt8" => RbLean.theorem(:t, "set_option pp.explicit true") { |n: Nat| n.toUInt8 >= 256 },
+        "257 does not fit in UInt8" => RbLean.theorem(:t, 'notation "big" => (257 : UInt8)') { |x: UInt8| x >= 257 },
+        "4294967296 does not fit in UInt32" => RbLean.theorem(:t) { |c: Char| c.val >= 4_294_967_296 }
       }.each do |message, theorem|
         assert_match(/\A#{message}:/, assert_raises(RbLean::TermError) { theorem.prove }.message)
       end

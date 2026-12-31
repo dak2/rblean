@@ -133,9 +133,12 @@ module RbLean
     # Not Lean's default: a misspelled name or a Ruby constant would become a variable that stands for any value.
     NO_AUTO_IMPLICIT = "set_option autoImplicit false"
     LITERALS = File.read(File.join(__dir__, "literals.lean"), encoding: Encoding::UTF_8).freeze
-    # Not every theorem is checked for numbers that wrap: it needs `import Lean`, which takes longer than most proofs.
-    WRAPPING = /\b(?:Fin|BitVec|U?Int(?:8|16|32|64)|[UI]Size)\b/
-    private_constant :STANDARD_AXIOMS, :NO_AUTO_IMPLICIT, :LITERALS, :WRAPPING
+    NUMBER_TYPES = { "pp.fullNames" => true, "pp.numericTypes" => true, "pp.deepTerms" => true, "pp.maxSteps" => 1_000_000 }
+                   .map { |name, value| "set_option #{name} #{value} in " }.join.freeze
+    MAY_WRAP = /\(-?\d++\s*+:\s*+(?!(?:Nat|Int|Float)\))/
+    # What lets a source change how Lean prints a number, and so hide its type
+    PRINTING = /\bpp\.|notation|delab|unexpander/
+    private_constant :STANDARD_AXIOMS, :NO_AUTO_IMPLICIT, :LITERALS, :NUMBER_TYPES, :MAY_WRAP, :PRINTING
 
     private
 
@@ -224,7 +227,14 @@ module RbLean
     # Not left as Lean reads them: `x >= 256` for a UInt8 is `x >= 0` there, which is true.
     def reject_wrapped_numbers(theorem, timeout)
       stated = theorem.with(name: "_root_.rblean_statement", tactics: "sorry")
-      return unless "#{theorem.source}\n#{stated.to_lean}".match?(WRAPPING) && stated.to_lean.match?(/\d/)
+      return unless stated.to_lean.match?(/\d/)
+
+      # Not checked in every theorem: that needs `import Lean`, which takes longer than most proofs.
+      # Not by the text: `n.toUInt8 >= 256`, and an alias from an import, do not name the number's type.
+      unless theorem.source.match?(PRINTING)
+        typed = elaborate("#{theorem_text([stated])}\n#{NUMBER_TYPES}#check @_root_.rblean_statement", timeout:).infos.last&.text
+        return unless typed&.match?(MAY_WRAP)
+      end
 
       action = "show Lean.Meta.MetaM Unit from do IO.println (Lean.toJson (← RbLeanLiterals.wrapped `rblean_statement)).compress"
       wrapped = JSON.parse(evaluate(theorem_text([stated]), action, timeout:, commands: LITERALS))
