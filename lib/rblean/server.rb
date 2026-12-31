@@ -36,6 +36,7 @@ module RbLean
       toolchain = Toolchain.detect
       # Not only for project: elan shims read lean-toolchain from the working directory.
       @root = project ? File.expand_path(project.to_s) : Dir.pwd
+      @build_dir = File.join(@root, ".lake", "build", "lib") if project
       @timeout = timeout
       @logger = logger
       @lock = Mutex.new
@@ -537,6 +538,19 @@ module RbLean
       raise ClosedError, "server was started in another process (fork is not supported)" if Process.pid != @pid
 
       restart if @protocol.failed?
+    end
+
+    # When each compiled module of the project was built.
+    # Not those of its dependencies: they change only with `lake update`, and Mathlib has thousands.
+    def builds
+      return {} unless @build_dir
+
+      Dir.glob("**/*.olean", base: @build_dir).to_h do |path|
+        [path, File.mtime(File.join(@build_dir, path))]
+      rescue Errno::ENOENT
+        # Not an error: a build may be replacing it now.
+        [path, nil]
+      end
     end
 
     def new_scratch_document

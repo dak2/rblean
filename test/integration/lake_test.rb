@@ -29,6 +29,29 @@ class LakeIntegrationTest < Minitest::Test
     end
   end
 
+  def test_a_running_server_follows_lake_build
+    Dir.mktmpdir do |dir|
+      %w[lakefile.toml lean-toolchain].each { FileUtils.cp(File.join(LakeProject.path, it), dir) }
+      build = lambda do |n|
+        File.write(File.join(dir, "Demo.lean"), "def answer (k : Nat) := k + #{n}\n")
+        lake = File.join(File.dirname(RbLeanTestHelper::LEAN), "lake")
+        out, status = Open3.capture2e(lake, "build", chdir: dir)
+        assert_predicate status, :success?, out
+      end
+      build.(1)
+      RbLean.start(project: dir) do |l|
+        theorem = RbLean.theorem(:t, "import Demo") { answer(0) == 1 }
+        doc = l.document("Use.lean")
+        value = -> { doc.elaborate("import Demo\n#eval answer 0").infos.map(&:text) }
+        assert_predicate theorem, :prove
+        assert_equal ["1"], value.()
+        build.(2)
+        refute_predicate theorem, :prove
+        assert_equal ["2"], value.()
+      end
+    end
+  end
+
   def test_axioms_in_a_project_file
     file = File.join(LakeProject.path, "Demo", "𝕜.lean")
     source = "instance : Inhabited Nat := ⟨sorry⟩\n"
