@@ -259,7 +259,13 @@ module RbLean
       # Not the values the block got: it may change them in place, and Lean must judge the ones it was given.
       snapshot = JSON.generate(holding.map(&:last), max_nesting: MAX_NESTING)
       # Not kept as they are: the block may return one object each time, changed in place.
-      results = holding.map { |_, row| copy(yield(*decode_row(bindings, row, inputs))) }
+      results = holding.each_with_index.map do |(_, row), i|
+        copy(yield(*decode_row(bindings, row, inputs)))
+      rescue StandardError => e
+        values = decode_row(bindings, JSON.parse(snapshot, max_nesting: MAX_NESTING)[i], inputs)
+        # Not an error of another class: the caller may rescue the block's own.
+        raise e.exception("#{e.message} (for the arguments #{values.map(&:inspect).join(", ")})"), cause: e.cause
+      end
       rows = JSON.parse(snapshot, max_nesting: MAX_NESTING)
       # Not one call per case: each call elaborates the whole source again.
       rows_json = rows.zip(results).map { |row, r| [*row, bindings.encode(r, output)] }
