@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.16.2](https://github.com/dak2/rblean/compare/v0.16.1...v0.16.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* accept a type for a block's variable in a theorem ([#172](https://github.com/dak2/rblean/issues/172)) ([71f51b0](https://github.com/dak2/rblean/commit/71f51b08111e6deac75b097fcd50de2bc27bc102))
+* fail `rblean axioms` for any axiom that is not Lean's own ([#175](https://github.com/dak2/rblean/issues/175)) ([2fe58cb](https://github.com/dak2/rblean/commit/2fe58cb901ba9f5a009e22fc76f14dae7c33172b))
+* refuse a theorem whose conditions never hold ([#169](https://github.com/dak2/rblean/issues/169)) ([9c0291e](https://github.com/dak2/rblean/commit/9c0291e5545627600f0b80ff23809a38cb8d86ec))
+* tell the arguments when a counterexample's block raises ([#174](https://github.com/dak2/rblean/issues/174)) ([035702c](https://github.com/dak2/rblean/commit/035702cfc238737c73fe5b6fad82922c1e14feda))
+
 ## [0.16.1](https://github.com/dak2/rblean/compare/v0.16.0...v0.16.1) (2026-12-31)
 
 
