@@ -7,6 +7,10 @@ def entry (name : String) (n : Name) : CoreM Json := do
 
 def exampleKey : Name := `RbLeanAxioms.examples
 
+def exampleIndex? : Name → Option Nat
+  | .num p i => if p == exampleKey then some i else none
+  | _ => none
+
 def isExample (n : Name) : Bool :=
   (privateToUserName n).eraseMacroScopes matches .str _ "_example"
 
@@ -49,9 +53,9 @@ def run (firstLine lastLine : Nat) : CommandElabM Json := do
   let mut decls := #[]
   let mut examples := #[]
   for (n, c) in (← getEnv).constants.map₂.toList do
-    if exampleKey.isPrefixOf n then
+    if let some i := exampleIndex? n then
       if let some (.lit (.strVal s)) := c.value? then
-        examples := examples.push (n, ← ofExcept (Json.parse s >>= Json.getArr?))
+        examples := examples.push (i, ← ofExcept (Json.parse s >>= Json.getArr?))
     -- Not every constant: Lean generates many (`P.mk.inj`, `f.eq_1`), and only declared ones have ranges.
     -- Not findDeclarationRanges?: it gives a generated `P.rec` the range of `P`.
     else if let some r ← findDeclarationRangesCore? n then
@@ -63,6 +67,6 @@ def run (firstLine lastLine : Nat) : CommandElabM Json := do
   decls := decls.qsort fun (p, a, _) (q, b, _) =>
     p.line < q.line || (p.line == q.line && (p.column < q.column || (p.column == q.column && a < b)))
   let named ← decls.mapM fun (_, user, n) => liftCoreM (entry user n)
-  return Json.arr (named ++ (examples.qsort (·.1.quickLt ·.1)).flatMap (·.2))
+  return Json.arr (named ++ (examples.qsort (·.1 < ·.1)).flatMap (·.2))
 
 end RbLeanAxioms
