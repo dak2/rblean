@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.0](https://github.com/dak2/rblean/compare/v0.16.2...v0.17.0) (2027-01-02)
+
+
+### Features
+
+* tell when the hypotheses of a proof contradict each other ([#171](https://github.com/dak2/rblean/issues/171)) ([b98ed7b](https://github.com/dak2/rblean/commit/b98ed7bc9da03a290a29ea0a9d004ac9fffbaa25))
+
+
+### Bug Fixes
+
+* list examples in the order of the source ([#170](https://github.com/dak2/rblean/issues/170)) ([996809c](https://github.com/dak2/rblean/commit/996809c6e3b9d747fbbd5d0b5add0cc16f88f476))
+
 ## [0.16.2](https://github.com/dak2/rblean/compare/v0.16.1...v0.16.2) (2026-12-31)
 
 
